@@ -1,39 +1,27 @@
-# art-supabase-civic-guide
+# 民生路标
 
-#### 介绍
-{**以下是 Gitee 平台说明，您可以替换此简介**
-Gitee 是 OSCHINA 推出的基于 Git 的代码托管平台（同时支持 SVN）。专为开发者提供稳定、高效、安全的云端软件开发协作平台
-无论是个人、团队、或是企业，都能够用 Gitee 实现代码托管、项目管理、协作开发。企业项目请看 [https://gitee.com/enterprises](https://gitee.com/enterprises)}
+给中国大陆用户查找紧急求助与官方办事渠道。这个项目是独立的公共信息目录，不是政府受理平台：不登录、不收集材料、不接单、不代报、不追踪办理结果。
 
-#### 软件架构
-软件架构说明
+## 本机启动
 
+```sh
+pnpm install --frozen-lockfile
+pnpm dev:h5
+```
 
-#### 安装教程
+打开终端显示的本地地址。子仓通过 Gitee 提交固定版本的 `supabase-mobile-pro`，使用 `@mobile-core` 组件、样式及构建工具，不复制公共源码。若在 Pro 父仓中开发，可在父仓运行 `pnpm dev:h5:civic` 进行联调。
 
-1.  xxxx
-2.  xxxx
-3.  xxxx
+## 首版内容
 
-#### 使用说明
+- 紧急求助区置于页面顶部，不受下方搜索和筛选影响。
+- 下方可按关键词、号码和类别查找政务咨询、投诉举报、信访等渠道。
+- 每条记录注明适用范围、官方来源和资料核验日期。收录不意味着任何事项都会受理。
+- 拨号与外链只由用户主动触发；不支持直接打开网页的平台可复制官方网址。外部服务的受理范围和材料要求以其官方说明为准。
 
-1.  xxxx
-2.  xxxx
-3.  xxxx
+## 内容维护
 
-#### 参与贡献
+目录数据位于 `src/domain/channels.ts`。新增或变更时核对主管机构、受理范围、地域及现行入口，记录来源与日期；不把地方服务写成全国统一规则。号码和网址只来自受审查的静态目录，不把搜索框或外部参数当成拨号或跳转目标。未核实的渠道不列入目录，也不要拨打紧急电话做测试。
 
-1.  Fork 本仓库
-2.  新建 Feat_xxx 分支
-3.  提交代码
-4.  新建 Pull Request
+## 验证边界
 
-
-#### 特技
-
-1.  使用 Readme\_XXX.md 来支持不同的语言，例如 Readme\_en.md, Readme\_zh.md
-2.  Gitee 官方博客 [blog.gitee.com](https://blog.gitee.com)
-3.  你可以 [https://gitee.com/explore](https://gitee.com/explore) 这个地址来了解 Gitee 上的优秀开源项目
-4.  [GVP](https://gitee.com/gvp) 全称是 Gitee 最有价值开源项目，是综合评定出的优秀开源项目
-5.  Gitee 官方提供的使用手册 [https://gitee.com/help](https://gitee.com/help)
-6.  Gitee 封面人物是一档用来展示 Gitee 会员风采的栏目 [https://gitee.com/gitee-stars/](https://gitee.com/gitee-stars/)
+`pnpm typecheck`、`pnpm build:h5`、`pnpm build:mp-weixin` 分别检查类型、网页与小程序构建。模板保留 uni-app x Vapor 配置；微信及安卓、iOS、鸿蒙的实际拨号和交互须在对应真机上另行核验。

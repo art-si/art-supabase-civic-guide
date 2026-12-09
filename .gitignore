@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.agents/skills/
+src/_mobile-core/
+src/static/fonts/
+.env.local
+.env.*.local

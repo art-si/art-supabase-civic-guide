@@ -1,0 +1,24 @@
+{
+  "name": "art-supabase-civic-guide",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.28.2",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "postinstall": "mobile-pro design --link",
+    "dev:h5": "mobile-pro uni -p h5 --host 0.0.0.0",
+    "typecheck": "mobile-pro typecheck --noEmit --pretty false",
+    "build:h5": "mobile-pro uni build -p h5",
+    "build:mp-weixin": "mobile-pro uni build -p mp-weixin",
+    "build:x:web": "mobile-pro x build web",
+    "build:x:mp-weixin": "mobile-pro x build mp-weixin",
+    "build:x:app-android": "mobile-pro x build app-android",
+    "build:x:app-ios": "mobile-pro x build app-ios",
+    "build:x:app-harmony": "mobile-pro x build app-harmony"
+  },
+  "dependencies": {
+    "supabase-mobile-pro": "https://gitee.com/art-si/supabase-mobile-pro/repository/archive/7ae49a4d25776a79102805cf5ef744250d5572b5.tar.gz"
+  }
+}

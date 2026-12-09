@@ -1,0 +1,12 @@
+{
+  "name": "民生路标",
+  "versionName": "0.1.0",
+  "versionCode": "1",
+  "transformPx": false,
+  "h5": { "router": { "mode": "hash" } },
+  "mp-weixin": {
+    "usingComponents": true,
+    "mergeVirtualHostAttributes": true,
+    "setting": { "urlCheck": true }
+  }
+}
