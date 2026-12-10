@@ -4,6 +4,25 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>民生路标</title>
+    <link rel="icon" type="image/svg+xml" href="./static/brand/civic-lighthouse.svg" />
+    <style>
+      .app-boot .app-boot__mark {
+        background: url("./static/brand/civic-lighthouse.svg") center / cover no-repeat;
+        box-shadow: 0 12px 28px rgba(56, 51, 136, 0.26);
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .app-boot:not([data-boot-state="failed"]) .app-boot__mark {
+          background-image: url("./static/brand/civic-lighthouse.svg#loading");
+        }
+      }
+      .app-boot .app-boot__mark::before,
+      .app-boot .app-boot__mark::after { content: none; }
+
+      @media (prefers-color-scheme: dark) {
+        .app-boot[data-mobile-boot-root] { color: #c4cae1; background: #14172a; }
+        .app-boot .app-boot__title { color: #f8f8ff; }
+      }
+    </style>
   </head>
   <body>
     <div id="app"><!-- mobile-boot --></div>

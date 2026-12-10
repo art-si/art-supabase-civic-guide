@@ -1,0 +1,6 @@
+{
+  "layered-image": {
+    "background": "$media:civic_icon_background",
+    "foreground": "$media:civic_icon_foreground"
+  }
+}

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" id="loading">
+  <style>
+    @media (prefers-reduced-motion: no-preference) {
+      #loading:target .rays { animation: beacon 1.8s ease-in-out infinite; }
+      @keyframes beacon { 0%, 100% { opacity: .42; } 50% { opacity: 1; } }
+    }
+  </style><defs><linearGradient id="bg" x2="1" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#383388"/><stop offset="1" stop-color="#5551B7"/></linearGradient></defs><rect width="128" height="128" rx="0" fill="url(#bg)"/><path d="M58 52h12l9 42H49z" fill="#fff"/><path d="M45 97h38M50 49h28L64 35Z" fill="#fff" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="m36 54-10 5m13-20-8-6m61 21 10 5M89 39l8-6" fill="none" class="rays" stroke="#FFD890" stroke-width="6" stroke-linecap="round"/></svg>

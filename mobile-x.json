@@ -1,6 +1,52 @@
 {
-  "platforms": ["web", "mp-weixin", "app-android", "app-ios", "app-harmony"],
+  "harmonyLocation": true,
+  "nativeLinks": true,
+  "platforms": [
+    "web",
+    "mp-weixin",
+    "app-android",
+    "app-ios",
+    "app-harmony"
+  ],
   "manifest": {
-    "uni-app-x": { "vapor": true }
+    "uni-app-x": {
+      "vapor": true
+    },
+    "app-android": {
+      "distribute": {
+        "modules": {
+          "uni-location": {
+            "system": {}
+          }
+        },
+        "icons": {
+          "hdpi": "static/brand/android-72.png",
+          "xhdpi": "static/brand/civic-lighthouse.png",
+          "xxhdpi": "static/brand/android-144.png",
+          "xxxhdpi": "static/brand/android-192.png"
+        }
+      }
+    },
+    "app-ios": {
+      "distribute": {
+        "modules": {
+          "uni-location": {
+            "system": {}
+          }
+        },
+        "icons": {
+          "appstore": "static/brand/civic-lighthouse-appstore.png"
+        }
+      }
+    },
+    "app-harmony": {
+      "distribute": {
+        "modules": {
+          "uni-location": {
+            "system": {}
+          }
+        }
+      }
+    }
   }
 }

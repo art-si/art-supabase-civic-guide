@@ -5,3 +5,5 @@ src/_mobile-core/
 src/static/fonts/
 .env.local
 .env.*.local
+/supabase/functions/_shared/mobile-pro/amap.ts
+/supabase/functions/_shared/mobile-pro/amap-static.ts
