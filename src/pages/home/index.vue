@@ -21,6 +21,7 @@ import CivicLocationPicker from '@/components/CivicLocationPicker.vue'
 import CivicLocationDialogs from '@/components/CivicLocationDialogs.vue'
 import CivicNearbyList from '@/components/CivicNearbyList.vue'
 import CivicSavedView from '@/components/CivicSavedView.vue'
+import CivicRecentHistory from '@/components/CivicRecentHistory.vue'
 import CivicFavoriteInstitutions from '@/components/CivicFavoriteInstitutions.vue'
 import { useFavoriteInstitutions } from '@/domain/favorite-institutions'
 import { dialOrOfferCopy } from '@mobile-core/phone-dialer'
@@ -76,8 +77,26 @@ const usage = ref(emptyUsage())
 const favoriteStore = useFavoriteInstitutions()
 const { favorites } = favoriteStore
 const favoriteIds = computed(() => favorites.value.map(item => item.id))
+const favoriteToRemove = ref<{ id: string; name: string }>()
+const confirmRemoveFavorite = ref(false)
+let savedFocusAfterConfirm: 'favorites' | 'recent' | undefined
+function requestRemoveFavorite(id: string) {
+  const item = favorites.value.find(place => place.id === id)
+  if (!item) return
+  favoriteToRemove.value = { id: item.id, name: item.name }
+  confirmRemoveFavorite.value = true
+}
+function removeConfirmedFavorite() {
+  const item = favoriteToRemove.value
+  favoriteToRemove.value = undefined
+  if (item && favoriteStore.remove(item.id)) {
+    if (favoritesOpen.value) savedFocusAfterConfirm = 'favorites'
+    uni.showToast({ title: '已移除', icon: 'none' })
+  }
+}
 function toggleFavorite(place: NearbyPlace) {
-  uni.showToast({ title: favoriteStore.toggle(place), icon: 'none' })
+  if (favoriteStore.isFavorite(place.id)) requestRemoveFavorite(place.id)
+  else uni.showToast({ title: favoriteStore.toggle(place), icon: 'none' })
 }
 function loadLocalHistory() {
   directoryOrder.value = readDirectoryOrder()
@@ -99,6 +118,14 @@ function clearPrivacySession() {
   detailOpen.value = false
   selected.value = undefined
   orderOpen.value = false
+  favoritesOpen.value = false
+  recentOpen.value = false
+  locationSettingsOpen.value = false
+  confirmRemoveFavorite.value = false
+  favoriteToRemove.value = undefined
+  confirmClear.value = false
+  savedFocusAfterConfirm = undefined
+  recentToOpen = undefined
   usage.value = emptyUsage()
   favoriteStore.clearSession()
   directoryOrder.value = defaultDirectoryOrder()
@@ -145,6 +172,25 @@ function switchHomeView(key: string) {
   void revealControl('civic-view-top-' + key, { focus: false, scrollBodyId: 'civic-scroll', when: () => key === homeView.value })
 }
 const confirmClear = ref(false)
+const favoritesOpen = ref(false)
+const recentOpen = ref(false)
+let recentToOpen: Channel | undefined
+function selectRecent(item: Channel) {
+  recentToOpen = item
+  recentOpen.value = false
+}
+function onRecentLeave() {
+  const item = recentToOpen
+  recentToOpen = undefined
+  if (item && harmonyPrivacyReady.value && homeView.value === 'saved') openDetail(item, 'civic-saved-recent')
+}
+function openSavedView(view: 'favorites' | 'recent' | 'order' | 'location' | 'location-privacy') {
+  if (view === 'favorites') favoritesOpen.value = true
+  else if (view === 'recent') recentOpen.value = true
+  else if (view === 'order') openOrder()
+  else if (view === 'location') openSavedLocation()
+  else locationPrivacyOpen.value = true
+}
 const recent = computed(() => usage.value.recent.map(id => channels.find(item => item.id === id)).filter((item): item is Channel => Boolean(item)))
 const officialAction: Record<string, string> = {
   'legal-12348': '打开中国法律服务网',
@@ -158,12 +204,14 @@ const officialLabel = computed(() => selected.value ? officialAction[selected.va
 const activeCategory = computed(() => selected.value ? lookupCategory(selected.value.id) : undefined)
 const nearbyHeading = computed(() => activeCategory.value ? directoryHeadings[activeCategory.value] : '')
 const nearbyChoiceKey = 'civic-guide:nearby-choice:v1'
-type NearbyChoice = 'unset' | 'device' | 'manual' | 'skipped'
+type NearbyChoice = 'unset' | 'consented' | 'device' | 'manual' | 'skipped'
+type LocationAction = 'consent' | 'locate' | 'edit'
 const nearbyChoice = ref<NearbyChoice>('unset')
-const nearbyAllowed = computed(() => nearbyChoice.value === 'device' || nearbyChoice.value === 'manual')
+const nearbyAllowed = computed(() => nearbyChoice.value === 'consented' || nearbyChoice.value === 'device' || nearbyChoice.value === 'manual')
 const locationDialog = ref(false)
 const locationTriggerId = ref('civic-home-location')
 const locationPrivacyOpen = ref(false)
+const locationSettingsOpen = ref(false)
 let homeLocationInitialized = false
 const editingFromHome = ref(false)
 let showLocationAfterDetail = false
@@ -181,7 +229,10 @@ const checkVisiblePosition = () => { if (!document.hidden) expireDevicePosition(
 onMounted(() => document.addEventListener('visibilitychange', checkVisiblePosition))
 onUnmounted(() => document.removeEventListener('visibilitychange', checkVisiblePosition))
 // #endif
-const homeLocationAction = computed(() => mayLocate.value && locationTriggerId.value !== 'civic-saved-location' ? 'locate' : 'edit')
+const homeLocationAction = computed<LocationAction>(() => {
+  if (!nearbyAllowed.value && (locationTriggerId.value === 'civic-saved-location' || !mayLocate.value)) return 'consent'
+  return mayLocate.value ? 'locate' : 'edit'
+})
 const homeLocationLabel = computed(() => locating.value ? '正在定位' : locationError.value ? '定位未完成，重新定位或手动选点' : '设置附近服务位置')
 const remindLocation = computed(() => !locationDialog.value && !editing.value && !locating.value && (nearbyChoice.value === 'skipped' || Boolean(locationError.value)))
 function saveNearbyChoice(choice: NearbyChoice) {
@@ -197,7 +248,7 @@ function loadHomeLocationChoice() {
   homeLocationInitialized = true
   try {
     const saved = uni.getStorageSync(nearbyChoiceKey)
-    nearbyChoice.value = saved === 'allowed' ? 'manual' : saved === 'device' || saved === 'manual' || saved === 'skipped' ? saved : 'unset'
+    nearbyChoice.value = saved === 'allowed' ? 'consented' : saved === 'consented' || saved === 'device' || saved === 'manual' || saved === 'skipped' ? saved : 'unset'
   } catch { /* Treat unavailable storage as a first visit. */ }
   if (!nearbyAllowed.value) openHomeLocation()
   // #ifdef H5
@@ -211,11 +262,14 @@ function loadHomeLocationChoice() {
 }
 onMounted(loadHomeLocationChoice)
 watch(harmonyPrivacyReady, ready => { if (ready) loadHomeLocationChoice() })
-function useHomeLocation(action: 'locate' | 'edit') {
-  saveNearbyChoice(action === 'locate' ? 'device' : 'manual')
+function useHomeLocation(action: LocationAction) {
+  if (action === 'consent') saveNearbyChoice('consented')
+  else if (action === 'locate') {
+    saveNearbyChoice('device')
+    void locate()
+  }
   showPickerAfterLocation = action === 'edit'
   locationDialog.value = false
-  if (action === 'locate') void locate()
 }
 function onHomeLocationClose() {
   if (!showPickerAfterLocation) return
@@ -256,8 +310,17 @@ function openSavedLocation() {
     return
   }
   locationTriggerId.value = 'civic-saved-location'
-  editingFromHome.value = true
-  startEdit()
+  locationSettingsOpen.value = true
+}
+function selectLocationSetting(action: 'locate' | 'edit') {
+  if (!nearbyAllowed.value) return
+  if (action === 'locate') {
+    saveNearbyChoice('device')
+    void locate()
+  } else {
+    editingFromHome.value = true
+    startEdit()
+  }
 }
 function withdrawNearby() {
   saveNearbyChoice('skipped')
@@ -386,8 +449,20 @@ function openDetail(item: Channel, trigger = 'channel-' + item.id) {
 }
 
 function clearUsage() {
+  if (recentOpen.value) savedFocusAfterConfirm = 'recent'
   usage.value = emptyUsage()
   saveUsage(usage.value)
+}
+
+function restoreSavedSheetFocus() {
+  const view = savedFocusAfterConfirm
+  savedFocusAfterConfirm = undefined
+  // #ifdef H5
+  if ((view === 'favorites' && favoritesOpen.value) || (view === 'recent' && recentOpen.value)) {
+    document.getElementById('civic-saved-' + view + '-scroll')?.closest('[role="dialog"]')
+      ?.querySelector<HTMLElement>('.mobile-sheet__close')?.focus({ preventScroll: true })
+  }
+  // #endif
 }
 
 function callNumber(number?: string) {
@@ -453,12 +528,8 @@ function copyText(value?: string, successLabel = '链接已复制') {
       </MobileEmptyState>
     </view>
 
-    <CivicSavedView v-else :recent="recent" :has-location-lookup="Boolean(lookupEndpoint)"
-      :icon-for="iconForChannel" @open-channel="openDetail" @clear="confirmClear = true" @order="openOrder"
-      @location="openSavedLocation" @location-privacy="locationPrivacyOpen = true">
-      <template #favorites>
-        <CivicFavoriteInstitutions :items="favorites" @dial="callNumber" @remove="favoriteStore.remove" @confirm-number="favoriteStore.confirmNumber" />
-      </template>
+    <CivicSavedView v-else :recent-count="recent.length" :favorite-count="favorites.length"
+      :has-location-lookup="Boolean(lookupEndpoint)" @open="openSavedView">
       <!-- #ifdef APP-HARMONY -->
       <template #hosted-privacy>
         <MobileAction class="mobile-directory-row civic-privacy-setting" wrap @click="openHostedPrivacy">
@@ -475,9 +546,18 @@ function copyText(value?: string, successLabel = '链接已复制') {
 
     <template #overlay>
       <MobileBottomNav :active="homeView" :items="homeNav" in-place @navigate="switchHomeView" />
-      <CivicLocationDialogs v-model:location="locationDialog" v-model:privacy="locationPrivacyOpen"
-        :allowed="nearbyAllowed" :action="homeLocationAction" :location-error="locationError"
-        @skip="skipHomeLocation" @use="useHomeLocation" @after-close="onHomeLocationClose" @withdraw="withdrawNearby" />
+      <CivicLocationDialogs v-model:location="locationDialog" v-model:privacy="locationPrivacyOpen" v-model:settings="locationSettingsOpen"
+        :allowed="nearbyAllowed" :action="homeLocationAction" :location-error="locationError" :may-locate="mayLocate"
+        @skip="skipHomeLocation" @use="useHomeLocation" @after-close="onHomeLocationClose"
+        @withdraw="withdrawNearby" @choose-location="selectLocationSetting" />
+      <MobileBottomSheet v-model="favoritesOpen" title="常用机构" close-label="关闭常用机构"
+        trigger-id="civic-saved-favorites" body-id="civic-saved-favorites-scroll">
+        <CivicFavoriteInstitutions :items="favorites" @dial="callNumber" @remove="requestRemoveFavorite" @confirm-number="favoriteStore.confirmNumber" />
+      </MobileBottomSheet>
+      <MobileBottomSheet v-model="recentOpen" title="最近浏览" close-label="关闭最近浏览"
+        trigger-id="civic-saved-recent" body-id="civic-saved-recent-scroll" @after-leave="onRecentLeave">
+        <CivicRecentHistory :recent="recent" :icon-for="iconForChannel" @open="selectRecent" @clear="confirmClear = true" />
+      </MobileBottomSheet>
       <MobileBottomSheet v-model="orderOpen" title="首页排序" close-label="完成排序" trigger-id="civic-order" body-id="civic-order-scroll">
         <template #toolbar>
           <view class="civic-order-intro">
@@ -620,8 +700,11 @@ function copyText(value?: string, successLabel = '链接已复制') {
         :places="suggestions"
         :search-status="searchStatus" :searching="searchStatus === '正在搜索地点…'"
         :trigger-id="editingFromHome ? locationTriggerId : 'civic-edit-position'" @search="findOrigins" @select="confirmManualPlace" @pick="confirmManualLocation" @close="cancelEdit" />
+      <MobileConfirmDialog v-model="confirmRemoveFavorite" title="移除常用机构？"
+        :message="favoriteToRemove?.name" cancel-text="取消" confirm-text="确认移除"
+        @cancel="favoriteToRemove = undefined" @confirm="removeConfirmedFavorite" @after-close="restoreSavedSheetFocus" />
       <MobileConfirmDialog v-model="confirmClear" title="清空浏览记录？"
-        message="只清空本设备上的浏览历史，不影响首页排序。" confirm-text="清空" @confirm="clearUsage" />
+        message="只清空本设备上的浏览历史，不影响首页排序。" confirm-text="清空" @confirm="clearUsage" @after-close="restoreSavedSheetFocus" />
       <!-- #ifdef APP-HARMONY -->
       <MobileConfirmDialog v-model="confirmPrivacyWithdrawal" title="撤回隐私政策同意？"
         message="撤回后将停止使用应用服务。重新打开应用时，可再次阅读并选择是否同意。已发送的信息不能通过撤回操作收回。"

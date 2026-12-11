@@ -14,7 +14,6 @@ function copySource(url: string) {
 
 <template>
   <view class="civic-favorites">
-    <text class="civic-favorites__heading" role="heading" aria-level="2">常用机构</text>
     <text v-if="!items.length" class="civic-favorites__meta">暂无收藏</text>
     <view v-for="item in items" :key="item.id" class="civic-favorite">
       <view class="civic-favorite__top">
@@ -50,8 +49,7 @@ function copySource(url: string) {
 </template>
 
 <style scoped lang="scss">
-.civic-favorites { display: flex; flex-direction: column; margin-bottom: var(--mobile-directory-space-4, 16px); }
-.civic-favorites__heading { font-size: var(--mobile-type-heading, 17px); font-weight: 700; color: var(--mobile-workspace-ink); margin-bottom: 6px; }
+.civic-favorites { display: flex; flex-direction: column; padding: 0 var(--mobile-directory-space-4, 16px) var(--mobile-directory-space-3, 12px); }
 .civic-favorite { display: flex; flex-direction: column; padding: 4px 0 6px; border-bottom: 1px solid var(--mobile-workspace-line); }
 .civic-favorite__top, .civic-favorite__actions { display: flex; flex-direction: row; align-items: center; }
 .civic-favorite__actions { flex-wrap: wrap; }
