@@ -5,6 +5,7 @@ import MobileIcon from '@mobile-core/components/MobileIcon.vue'
 import type { MobileIconName } from '@mobile-core/icons'
 import type { Channel } from '@/domain/channels'
 
+defineOptions({ options: { styleIsolation: 'apply-shared' } })
 defineProps<{ recent: readonly Channel[]; hasLocationLookup: boolean; located: boolean; iconFor: (channel: Channel) => MobileIconName }>()
 const emit = defineEmits<{ clear: []; 'open-channel': [channel: Channel, trigger: string]; order: []; location: []; 'location-privacy': [] }>()
 </script>

@@ -7,6 +7,7 @@ import MobileLoadingStatus from '@mobile-core/components/MobileLoadingStatus.vue
 import MobileSkeleton from '@mobile-core/components/MobileSkeleton.vue'
 import { displayDistance, type NearbyPlace, type NearbyResult } from '@/domain/nearby-lookup'
 
+defineOptions({ options: { styleIsolation: 'apply-shared' } })
 const props = defineProps<{
   heading: string
   directory?: NearbyResult

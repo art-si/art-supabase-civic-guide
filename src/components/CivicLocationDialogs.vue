@@ -3,6 +3,7 @@ import MobileAction from '@mobile-core/components/MobileAction.vue'
 import MobileBottomSheet from '@mobile-core/components/MobileBottomSheet.vue'
 import MobileConfirmDialog from '@mobile-core/components/MobileConfirmDialog.vue'
 
+defineOptions({ options: { styleIsolation: 'apply-shared' } })
 const location = defineModel<boolean>('location', { required: true })
 const privacy = defineModel<boolean>('privacy', { required: true })
 type LocationAction = 'locate' | 'edit'
