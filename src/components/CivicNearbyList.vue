@@ -35,11 +35,6 @@ watch(() => props.directory?.places.length, count => {
 })
 const busy = computed(() => props.searching || props.locating)
 const limited = computed(() => props.directory?.partial || props.directory?.searchLimited)
-const hasCloserUnlisted = computed(() => {
-  const distance = props.directory?.nearestWithoutPhoneM
-  const first = props.directory?.places[0]
-  return !props.directory?.nameLookup && distance !== undefined && !!first && distance < first.distanceM
-})
 const canFavorite = (place: NearbyPlace) => Boolean(place.phone)
 function displayPhone(phone: string) {
   return phone.replace(/^(010|02\d|0[3-9]\d{2})(\d{7,8})$/, '$1-$2')
@@ -47,11 +42,7 @@ function displayPhone(phone: string) {
 </script>
 
 <template>
-  <view class="civic-results" :aria-busy="busy">
-    <view class="civic-results-heading">
-      <text class="civic-list-title" role="heading" aria-level="3">{{ heading }}</text>
-      <text class="civic-list-meta">{{ directory?.nameLookup ? '按名称匹配 · 直线距离' : emergency ? '有公开电话 · 直线距离' : '按直线距离排序' }}</text>
-    </view>
+  <view class="civic-results" role="region" :aria-label="heading" :aria-busy="busy">
     <view v-if="busy" class="civic-list-skeleton">
       <MobileSkeleton v-for="row in skeletonRows" :key="row" class="civic-place-skeleton"
         :label="row === 1 ? '正在查询机构' : ''" row="text" bare />
@@ -62,8 +53,7 @@ function displayPhone(phone: string) {
         <MobileAction class="civic-list-action" variant="link" @click="emit('retry')">重试</MobileAction>
       </view>
       <view v-if="directory && (!error || directory.places.length)">
-        <text v-if="limited && (directory.places.length || directory.nextCursor)" class="civic-result-note civic-list-meta" role="status">本次查询覆盖有限，结果可能不全。</text>
-        <text v-if="hasCloserUnlisted" class="civic-result-note civic-list-meta">有更近的机构未查到公开电话，未列入下方结果。</text>
+        <text v-if="limited && (directory.places.length || directory.nextCursor)" class="civic-result-note civic-list-meta" role="status">结果可能不全</text>
         <MobileEmptyState v-if="!directory.places.length && !directory.nextCursor && !loadingMore && !moreError && !error"
           class="civic-directory-empty" :icon="searchQuery ? 'search' : 'location'"
           :title="limited ? '本次未查到可联系的机构' : searchQuery ? '未找到匹配机构' : emergency ? '未查到有公开电话的附近机构' : '未查到附近机构'"
@@ -72,22 +62,23 @@ function displayPhone(phone: string) {
         <view v-for="place in directory.places" :key="place.id" class="civic-place">
           <view class="civic-place-head">
             <text class="civic-place-name">{{ place.name }}</text>
-            <text class="civic-distance">{{ displayDistance(place.distanceM) }}</text>
+            <text class="civic-distance" :aria-label="'直线距离 ' + displayDistance(place.distanceM)">{{ displayDistance(place.distanceM) }}</text>
           </view>
           <text v-if="place.address" class="civic-list-meta civic-place-address">{{ place.address }}</text>
           <view v-if="place.tags?.length || place.emergencyType" class="civic-place-tags">
             <text v-if="place.emergencyType" class="civic-place-tag civic-place-tag--grade">{{ emergencyLabels[place.emergencyType] }}</text>
-            <text v-for="tag in place.tags" :key="tag.kind + tag.label" class="civic-place-tag"
+            <text v-for="tag in place.tags?.filter(item => !place.emergencyType || item.label !== emergencyLabels[place.emergencyType])" :key="tag.kind + tag.label" class="civic-place-tag"
               :class="{ 'civic-place-tag--grade': tag.kind === 'grade', 'civic-place-tag--type': tag.kind === 'type' }">{{ tag.label }}</text>
           </view>
           <view v-if="place.phone" class="civic-place-actions">
-            <MobileAction class="civic-list-action civic-place-dial" variant="link"
+            <view class="civic-place-contact">
+              <MobileAction class="civic-list-action civic-place-dial" variant="link"
               :aria-label="'拨打 ' + place.name + ' ' + place.phone + (place.phonePurpose ? '，' + place.phonePurpose : '')"
               @click="emit('dial', place.phone)">
               <MobileIcon name="phone" size="16px" />
               <text>{{ displayPhone(place.phone) }}</text>
             </MobileAction>
-            <text class="civic-list-meta civic-phone-purpose">{{ place.phonePurpose || '机构公开电话' }}</text>
+            <text v-if="place.phonePurpose" class="civic-list-meta civic-phone-purpose">{{ place.phonePurpose }}</text>
             <!-- #ifdef H5 -->
             <a v-if="place.phoneSourceUrl" class="civic-list-meta civic-source-link" :href="place.phoneSourceUrl" target="_blank" rel="noopener noreferrer"
               :aria-label="place.name + '的电话来源' + (place.phonePublishedOn ? '，公布于 ' + place.phonePublishedOn : '')">来源</a>
@@ -96,6 +87,7 @@ function displayPhone(phone: string) {
             <MobileAction v-if="place.phoneSourceUrl" class="civic-list-action civic-source-copy" variant="link"
               :aria-label="'复制' + place.name + '的电话来源'" @click="emit('copy-source', place.phoneSourceUrl)">复制来源</MobileAction>
             <!-- #endif -->
+            </view>
             <MobileAction v-if="canFavorite(place)" class="civic-list-action civic-save-place" variant="link"
               :aria-label="(favoriteIds.includes(place.id) ? '取消收藏' : '收藏') + place.name" :aria-pressed="favoriteIds.includes(place.id)"
               @click="emit('favorite', place)">
@@ -120,25 +112,25 @@ function displayPhone(phone: string) {
 
 <style scoped lang="scss">
 .civic-results, .civic-directory-empty { width: 100%; box-sizing: border-box; }
-.civic-results-heading, .civic-place-head, .civic-place-actions, .civic-place-tags { display: flex; flex-direction: row; }
-.civic-results-heading, .civic-place-head { align-items: flex-start; justify-content: space-between; gap: var(--mobile-directory-space-2); }
-.civic-results-heading { align-items: baseline; flex-wrap: wrap; margin: 10px 0 4px; }
-.civic-list-title, .civic-place-name { color: var(--mobile-workspace-ink); font-size: var(--mobile-type-action, 15px); font-weight: 700; line-height: 1.4; }
+.civic-place-head, .civic-place-actions, .civic-place-contact, .civic-place-tags { display: flex; flex-direction: row; }
+.civic-place-head { align-items: flex-start; justify-content: space-between; gap: var(--mobile-directory-space-2); }
+.civic-place-name { color: var(--mobile-workspace-ink); font-size: var(--mobile-type-action, 15px); font-weight: 700; line-height: 1.4; }
 .civic-list-meta, .civic-distance { color: var(--mobile-workspace-muted); font-size: var(--mobile-type-caption, 13px); line-height: 1.5; }
 .civic-place { padding: 10px 0 4px; margin-top: 8px; border-top: 1px solid var(--mobile-workspace-line); }
 .civic-place-name { flex: 1; min-width: 0; }
 .civic-distance { flex-shrink: 0; }
 .civic-place-address { display: block; margin-top: 4px; }
-.civic-place-tags, .civic-place-actions { flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.civic-place-tags, .civic-place-contact { flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.civic-place-contact { flex: 1; min-width: 0; }
 .civic-place-tags { margin-top: 4px; }
-.civic-place-actions { margin-top: 1px; }
+.civic-place-actions { align-items: flex-start; gap: 8px; margin-top: 1px; }
 .civic-place-tag { padding: 2px var(--mobile-directory-space-2); border-radius: 6px; color: var(--mobile-workspace-muted); background-color: var(--mobile-directory-subtle); font-size: var(--mobile-type-caption, 12px); }
 .civic-place-tag--type { background-color: transparent; box-shadow: inset 0 0 0 1px var(--mobile-workspace-line); }
 .civic-place-tag--grade { color: var(--mobile-directory-success); font-weight: 700; }
 .civic-list-action.mobile-action { min-height: 44px; padding: 0 2px; color: var(--mobile-workspace-accent); }
 .civic-place-dial.mobile-action, .civic-save-place.mobile-action { display: flex; flex-direction: row; align-items: center; gap: 6px; }
 .civic-place-dial.mobile-action { font-weight: 650; }
-.civic-save-place.mobile-action { margin-left: auto; font-size: var(--mobile-type-caption, 13px); }
+.civic-save-place.mobile-action { flex-shrink: 0; min-width: 44px; font-size: var(--mobile-type-caption, 13px); }
 .civic-source-copy.mobile-action { font-size: var(--mobile-type-caption, 13px); }
 .civic-result-note { display: block; margin-top: 4px; }
 .civic-result-error { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; }

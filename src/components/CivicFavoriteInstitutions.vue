@@ -15,7 +15,7 @@ function copySource(url: string) {
 <template>
   <view class="civic-favorites">
     <text class="civic-favorites__heading" role="heading" aria-level="2">常用机构</text>
-    <text v-if="!items.length" class="civic-favorites__meta">在附近机构列表点「收藏」，下次可从这里拨号。</text>
+    <text v-if="!items.length" class="civic-favorites__meta">暂无收藏</text>
     <view v-for="item in items" :key="item.id" class="civic-favorite">
       <view class="civic-favorite__top">
         <text class="civic-favorite__name">{{ item.name }}</text>

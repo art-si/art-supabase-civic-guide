@@ -453,7 +453,7 @@ function copyText(value?: string, successLabel = '链接已复制') {
       </MobileEmptyState>
     </view>
 
-    <CivicSavedView v-else :recent="recent" :has-location-lookup="Boolean(lookupEndpoint)" :located="Boolean(located)"
+    <CivicSavedView v-else :recent="recent" :has-location-lookup="Boolean(lookupEndpoint)"
       :icon-for="iconForChannel" @open-channel="openDetail" @clear="confirmClear = true" @order="openOrder"
       @location="openSavedLocation" @location-privacy="locationPrivacyOpen = true">
       <template #favorites>
