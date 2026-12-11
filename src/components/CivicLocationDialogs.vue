@@ -7,38 +7,21 @@ import MobileConfirmDialog from '@mobile-core/components/MobileConfirmDialog.vue
 defineOptions({ options: { styleIsolation: 'apply-shared' } })
 const location = defineModel<boolean>('location', { required: true })
 const privacy = defineModel<boolean>('privacy', { required: true })
-const settings = defineModel<boolean>('settings', { required: true })
-type LocationAction = 'consent' | 'locate' | 'edit'
-defineProps<{ allowed: boolean; action: LocationAction; locationError: string; mayLocate: boolean }>()
+type LocationAction = 'consent' | 'locate' | 'edit' | 'done'
+defineProps<{ allowed: boolean; action: LocationAction; locationError: string; fromSettings: boolean }>()
 const emit = defineEmits<{
-  skip: []; use: [action: LocationAction]; 'after-close': []; withdraw: []; 'choose-location': [action: 'locate' | 'edit']
+  skip: []; use: [action: LocationAction]; 'after-close': []; withdraw: []
 }>()
 const confirmWithdraw = ref(false)
-let nextAction: 'locate' | 'edit' | undefined
-function chooseLocation(action: 'locate' | 'edit') {
-  nextAction = action
-  settings.value = false
-}
-function finishSettings() {
-  const action = nextAction
-  nextAction = undefined
-  if (action && !settings.value) emit('choose-location', action)
-}
+const consentCopy = '开启后可查看附近医院、派出所等机构。所选地点或当前位置会经境外服务处理，并将必要信息发给高德。跳过不影响搜索和拨打热线。'
 </script>
 
 <template>
-  <MobileConfirmDialog v-model="location" :title="allowed ? '设置查询位置' : '开启附近服务？'" :destructive="false"
-    :message="allowed ? (locationError || '设置查询位置后，可查看附近机构。') : '开启后可查看附近医院、派出所等机构。所选地点或当前位置会经境外服务处理，并将必要信息发给高德。跳过不影响搜索和拨打热线。'"
+  <MobileConfirmDialog v-model="location" :title="fromSettings && allowed ? '位置设置' : allowed ? '设置查询位置' : '开启附近服务？'" :destructive="false"
+    :message="!allowed || fromSettings ? consentCopy : (locationError || '设置查询位置后，可查看附近机构。')"
     :cancel-text="allowed ? '取消' : '暂不使用'"
-    :confirm-text="action === 'consent' ? '同意' : action === 'locate' ? (allowed ? '使用当前位置' : '同意并定位') : '选地点'"
+    :confirm-text="action === 'done' ? '完成' : action === 'consent' ? '同意' : action === 'locate' ? (allowed ? '使用当前位置' : '同意并定位') : '选地点'"
     @cancel="emit('skip')" @confirm="emit('use', action)" @after-close="emit('after-close')" />
-  <MobileConfirmDialog v-model="settings" title="位置设置" :destructive="false"
-    cancel-text="取消" :confirm-text="mayLocate ? '使用当前位置' : '手动选地点'"
-    @confirm="chooseLocation(mayLocate ? 'locate' : 'edit')" @after-close="finishSettings">
-    <template v-if="mayLocate" #default>
-      <MobileAction class="civic-location-option" variant="link" @click="chooseLocation('edit')">手动选地点</MobileAction>
-    </template>
-  </MobileConfirmDialog>
   <MobileBottomSheet v-model="privacy" title="位置隐私" close-label="关闭位置隐私" trigger-id="civic-location-privacy">
     <view class="civic-location-privacy-copy">
       <text class="civic-source-meta">为查找附近机构，会处理你选择的地点或设备授予的精确位置，以及搜索词、服务类别和网络连接信息。查询数据由 Supabase 处理，主数据库位于印度孟买，网络入口或边缘服务可能位于其他境外地区；必要信息会发送给高德开放平台。应用不会在本机保存坐标。</text>
@@ -53,7 +36,6 @@ function finishSettings() {
 
 <style scoped lang="scss">
 .civic-location-privacy-copy { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 8px var(--mobile-directory-space-4) var(--mobile-directory-space-3); }
-.civic-location-option.mobile-action { min-height: 44px; padding: 0; color: var(--mobile-workspace-accent); }
 .civic-source-meta { color: var(--mobile-workspace-muted); font-size: var(--mobile-type-caption, 13px); line-height: 1.55; }
 .civic-withdraw-action.mobile-action { min-height: 44px; color: var(--mobile-directory-danger); font-weight: 650; }
 </style>

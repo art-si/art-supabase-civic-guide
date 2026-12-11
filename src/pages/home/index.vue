@@ -120,7 +120,6 @@ function clearPrivacySession() {
   orderOpen.value = false
   favoritesOpen.value = false
   recentOpen.value = false
-  locationSettingsOpen.value = false
   confirmRemoveFavorite.value = false
   favoriteToRemove.value = undefined
   confirmClear.value = false
@@ -205,13 +204,12 @@ const activeCategory = computed(() => selected.value ? lookupCategory(selected.v
 const nearbyHeading = computed(() => activeCategory.value ? directoryHeadings[activeCategory.value] : '')
 const nearbyChoiceKey = 'civic-guide:nearby-choice:v1'
 type NearbyChoice = 'unset' | 'consented' | 'device' | 'manual' | 'skipped'
-type LocationAction = 'consent' | 'locate' | 'edit'
+type LocationAction = 'consent' | 'locate' | 'edit' | 'done'
 const nearbyChoice = ref<NearbyChoice>('unset')
 const nearbyAllowed = computed(() => nearbyChoice.value === 'consented' || nearbyChoice.value === 'device' || nearbyChoice.value === 'manual')
 const locationDialog = ref(false)
 const locationTriggerId = ref('civic-home-location')
 const locationPrivacyOpen = ref(false)
-const locationSettingsOpen = ref(false)
 let homeLocationInitialized = false
 const editingFromHome = ref(false)
 let showLocationAfterDetail = false
@@ -229,8 +227,10 @@ const checkVisiblePosition = () => { if (!document.hidden) expireDevicePosition(
 onMounted(() => document.addEventListener('visibilitychange', checkVisiblePosition))
 onUnmounted(() => document.removeEventListener('visibilitychange', checkVisiblePosition))
 // #endif
+const locationFromSettings = computed(() => locationTriggerId.value === 'civic-saved-location')
 const homeLocationAction = computed<LocationAction>(() => {
-  if (!nearbyAllowed.value && (locationTriggerId.value === 'civic-saved-location' || !mayLocate.value)) return 'consent'
+  if (!nearbyAllowed.value && (locationFromSettings.value || !mayLocate.value)) return 'consent'
+  if (locationFromSettings.value && !mayLocate.value) return 'done'
   return mayLocate.value ? 'locate' : 'edit'
 })
 const homeLocationLabel = computed(() => locating.value ? '正在定位' : locationError.value ? '定位未完成，重新定位或手动选点' : '设置附近服务位置')
@@ -305,22 +305,7 @@ function confirmManualPlace(place: Parameters<typeof selectPlace>[0]) {
   selectPlace(place)
 }
 function openSavedLocation() {
-  if (!nearbyAllowed.value) {
-    openHomeLocation('civic-saved-location')
-    return
-  }
-  locationTriggerId.value = 'civic-saved-location'
-  locationSettingsOpen.value = true
-}
-function selectLocationSetting(action: 'locate' | 'edit') {
-  if (!nearbyAllowed.value) return
-  if (action === 'locate') {
-    saveNearbyChoice('device')
-    void locate()
-  } else {
-    editingFromHome.value = true
-    startEdit()
-  }
+  openHomeLocation('civic-saved-location')
 }
 function withdrawNearby() {
   saveNearbyChoice('skipped')
@@ -546,10 +531,10 @@ function copyText(value?: string, successLabel = '链接已复制') {
 
     <template #overlay>
       <MobileBottomNav :active="homeView" :items="homeNav" in-place @navigate="switchHomeView" />
-      <CivicLocationDialogs v-model:location="locationDialog" v-model:privacy="locationPrivacyOpen" v-model:settings="locationSettingsOpen"
-        :allowed="nearbyAllowed" :action="homeLocationAction" :location-error="locationError" :may-locate="mayLocate"
+      <CivicLocationDialogs v-model:location="locationDialog" v-model:privacy="locationPrivacyOpen"
+        :allowed="nearbyAllowed" :action="homeLocationAction" :location-error="locationError" :from-settings="locationFromSettings"
         @skip="skipHomeLocation" @use="useHomeLocation" @after-close="onHomeLocationClose"
-        @withdraw="withdrawNearby" @choose-location="selectLocationSetting" />
+        @withdraw="withdrawNearby" />
       <MobileBottomSheet v-model="favoritesOpen" title="常用机构" close-label="关闭常用机构"
         trigger-id="civic-saved-favorites" body-id="civic-saved-favorites-scroll">
         <CivicFavoriteInstitutions :items="favorites" @dial="callNumber" @remove="requestRemoveFavorite" @confirm-number="favoriteStore.confirmNumber" />
