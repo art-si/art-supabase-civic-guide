@@ -3,7 +3,6 @@ import { ref } from 'vue'
 import MobileAction from '@mobile-core/components/MobileAction.vue'
 import MobileBottomSheet from '@mobile-core/components/MobileBottomSheet.vue'
 import MobileConfirmDialog from '@mobile-core/components/MobileConfirmDialog.vue'
-import MobileIcon from '@mobile-core/components/MobileIcon.vue'
 
 defineOptions({ options: { styleIsolation: 'apply-shared' } })
 const location = defineModel<boolean>('location', { required: true })
@@ -33,20 +32,13 @@ function finishSettings() {
     :cancel-text="allowed ? '取消' : '暂不使用'"
     :confirm-text="action === 'consent' ? '同意' : action === 'locate' ? (allowed ? '使用当前位置' : '同意并定位') : '选地点'"
     @cancel="emit('skip')" @confirm="emit('use', action)" @after-close="emit('after-close')" />
-  <MobileBottomSheet v-model="settings" title="位置设置" close-label="关闭位置设置" trigger-id="civic-saved-location" @after-leave="finishSettings">
-    <view class="civic-location-settings">
-      <MobileAction v-if="mayLocate" class="mobile-directory-row" wrap @click="chooseLocation('locate')">
-        <view class="mobile-directory-row__icon"><MobileIcon name="location" size="20px" /></view>
-        <text class="mobile-directory-row__title">使用当前位置</text>
-        <MobileIcon class="mobile-directory-row__end" name="chevron" size="15px" tone="muted" />
-      </MobileAction>
-      <MobileAction class="mobile-directory-row" wrap @click="chooseLocation('edit')">
-        <view class="mobile-directory-row__icon"><MobileIcon name="search" size="20px" /></view>
-        <text class="mobile-directory-row__title">手动选地点</text>
-        <MobileIcon class="mobile-directory-row__end" name="chevron" size="15px" tone="muted" />
-      </MobileAction>
-    </view>
-  </MobileBottomSheet>
+  <MobileConfirmDialog v-model="settings" title="位置设置" :destructive="false"
+    cancel-text="取消" :confirm-text="mayLocate ? '使用当前位置' : '手动选地点'"
+    @confirm="chooseLocation(mayLocate ? 'locate' : 'edit')" @after-close="finishSettings">
+    <template v-if="mayLocate" #default>
+      <MobileAction class="civic-location-option" variant="link" @click="chooseLocation('edit')">手动选地点</MobileAction>
+    </template>
+  </MobileConfirmDialog>
   <MobileBottomSheet v-model="privacy" title="位置隐私" close-label="关闭位置隐私" trigger-id="civic-location-privacy">
     <view class="civic-location-privacy-copy">
       <text class="civic-source-meta">为查找附近机构，会处理你选择的地点或设备授予的精确位置，以及搜索词、服务类别和网络连接信息。查询数据由 Supabase 处理，主数据库位于印度孟买，网络入口或边缘服务可能位于其他境外地区；必要信息会发送给高德开放平台。应用不会在本机保存坐标。</text>
@@ -61,7 +53,7 @@ function finishSettings() {
 
 <style scoped lang="scss">
 .civic-location-privacy-copy { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 8px var(--mobile-directory-space-4) var(--mobile-directory-space-3); }
-.civic-location-settings { padding: 0 var(--mobile-directory-space-4) var(--mobile-directory-space-3); }
+.civic-location-option.mobile-action { min-height: 44px; padding: 0; color: var(--mobile-workspace-accent); }
 .civic-source-meta { color: var(--mobile-workspace-muted); font-size: var(--mobile-type-caption, 13px); line-height: 1.55; }
 .civic-withdraw-action.mobile-action { min-height: 44px; color: var(--mobile-directory-danger); font-weight: 650; }
 </style>
