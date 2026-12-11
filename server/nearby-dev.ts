@@ -39,18 +39,23 @@ export function civicNearbyDev(readRemote: () => Remote): Plugin {
             if (bytes > 512) return error(413, 'BODY_TOO_LARGE')
             chunks.push(buffer)
           }
+          // Provider scans can take 6.5s, before transport, quota and cold starts.
+          const timeout = AbortSignal.timeout(18_000)
           const response = await fetch(endpoint, {
-            method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8_000),
+            method: 'POST', redirect: 'error', signal: timeout,
             headers: { 'Content-Type': 'application/json', apikey: publicKey, Authorization: 'Bearer ' + publicKey },
             body: Buffer.concat(chunks).toString('utf8')
           })
           const headers: Record<string, string> = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
           const retryAfter = response.headers.get('retry-after')
           if (retryAfter) headers['Retry-After'] = retryAfter
+          const body = await response.text()
           res.writeHead(response.status, headers)
-          res.end(await response.text())
-        } catch {
-          if (!res.headersSent) error(502, 'MAP_UNAVAILABLE')
+          res.end(body)
+        } catch (cause) {
+          // Do not log coordinates or turn a truncated upstream body into a 200.
+          const expired = cause instanceof Error && ['AbortError', 'TimeoutError'].includes(cause.name)
+          if (!res.headersSent) error(expired ? 504 : 502, expired ? 'UPSTREAM_TIMEOUT' : 'UPSTREAM_UNREACHABLE')
           else res.end()
         }
       })

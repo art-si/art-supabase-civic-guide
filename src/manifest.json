@@ -7,6 +7,7 @@
   "transformPx": false,
   "h5": { "router": { "mode": "hash" } },
   "mp-weixin": {
+    "appid": "wx799cb3506ad1bcf4",
     "usingComponents": true,
     "mergeVirtualHostAttributes": true,
     "setting": { "urlCheck": true }

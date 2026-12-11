@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import MobileAction from '@mobile-core/components/MobileAction.vue'
 import MobileBottomSheet from '@mobile-core/components/MobileBottomSheet.vue'
+import MobileEmptyState from '@mobile-core/components/MobileEmptyState.vue'
 import MobileIcon from '@mobile-core/components/MobileIcon.vue'
 import MobileSearch from '@mobile-core/components/MobileSearch.vue'
 import MobileLoadingStatus from '@mobile-core/components/MobileLoadingStatus.vue'
@@ -53,6 +54,13 @@ const options = computed(() => (props.places || []).map(place => ({
   id: place.id, label: place.name, description: place.address === place.name ? '' : place.address
 })))
 const fallback = computed(() => !canMap.value || mapFailed.value)
+const noMatchingPlace = computed(() => props.searchStatus?.startsWith('没找到'))
+const fallbackTitle = computed(() => props.searchStatus
+  ? (noMatchingPlace.value ? '未找到匹配的地点' : '未能完成搜索')
+  : (mapFailed.value ? '地图未能加载' : '搜索地点以设置位置'))
+const fallbackDescription = computed(() => props.searchStatus
+  ? (noMatchingPlace.value ? '试试加上城市或区名。' : props.searchStatus)
+  : (mapFailed.value ? '仍可搜索地点。' : undefined))
 
 function validPoint(point?: LocationCoordinates): point is LocationCoordinates {
   return Boolean(point && Number.isFinite(point.longitude) && Number.isFinite(point.latitude)
@@ -227,13 +235,13 @@ watch(visible, () => { locationVersion++; selectionVersion++ }, { flush: 'sync' 
 
 <template>
   <MobileBottomSheet v-model="visible" title="选择位置" close-label="关闭位置选择"
-    dialog-id="civic-location-picker" :trigger-id="triggerId" :z-index="65" fullscreen
+    dialog-id="civic-location-picker" :trigger-id="triggerId" :z-index="65" :fullscreen="!fallback"
     :keyboard-height="keyboardHeight" @after-leave="finish">
-    <view class="civic-picker-stage" :class="{ 'civic-picker-stage--fallback': fallback }">
-      <view class="civic-picker-search">
+    <view class="civic-picker-stage" :class="{ 'civic-picker-stage--map': !fallback, 'civic-picker-stage--fallback': fallback }">
+      <view class="civic-picker-search" :class="{ 'civic-picker-search--map': !fallback }">
         <MobileSearch v-model="query" :key="searchInputVersion" name="civic-origin-search" label="查找定位地点"
-          placeholder="搜索地点、地标或街道" :maxlength="60" live action-label=""
-          floating-suggestions compact-suggestions suggestion-icon="location"
+          placeholder="搜地点或地标" :maxlength="60" live action-label=""
+          :floating-suggestions="!fallback" compact-suggestions suggestion-icon="location"
           :suggestions="options" @search="$emit('search', $event)" @select="selectResult"
           @keyboard="keyboardHeight = $event" />
       </view>
@@ -249,36 +257,38 @@ watch(visible, () => { locationVersion++; selectionVersion++ }, { flush: 'sync' 
           </MobileAction>
           <MobileAction v-if="mapReady" class="civic-picker-control" variant="icon"
             :aria-label="locating ? '正在定位' : '回到当前位置'" :disabled="locating" @click="locateMap">
-            <MobileIcon name="locate" size="22px" />
+            <MobileIcon name="locate" size="22px" tone="accent" />
           </MobileAction>
         </template>
       </MobileMap>
       <!-- #endif -->
       <view v-if="draft && !query.trim() && !options.length" class="civic-picker-selection"
-        :class="{ 'civic-picker-selection--fallback': fallback }">
+        :class="fallback ? 'civic-picker-selection--fallback' : 'civic-picker-selection--map'">
         <view class="civic-picker-selection-copy" role="region" aria-label="已选地点名称和地址" :tabindex="draftAddress ? 0 : undefined">
           <text class="civic-picker-selection-name">{{ draftName || (draftAddress ? '已选位置' : '地图选点') }}</text>
           <MobileLoadingStatus v-if="resolving" label="正在识别地点" />
           <text v-else-if="draftAddress" class="civic-picker-note">{{ draftAddress }}</text>
         </view>
-        <MobileAction class="civic-picker-accept" aria-label="确认选点" @click="confirmPoint">确认选点</MobileAction>
+        <MobileAction class="civic-picker-accept" tone="primary" block aria-label="确认选点" @click="confirmPoint">确认选点</MobileAction>
       </view>
-      <view v-if="(fallback && !draft) || searching || locating || searchStatus || locateMessage" class="civic-picker-status" aria-live="polite">
+      <view v-if="searching || locating || (!fallback && (searchStatus || locateMessage))"
+        class="civic-picker-status" :class="{ 'civic-picker-status--map': !fallback }" aria-live="polite">
         <MobileLoadingStatus v-if="searching || locating" :label="locating ? '正在定位' : '正在搜索地点'" />
         <text v-else-if="searchStatus || locateMessage" class="civic-picker-note" role="status">{{ searchStatus || locateMessage }}</text>
-        <text v-else-if="fallback" class="civic-picker-note" role="status">
-          {{ mapFailed ? '地图暂时没加载出来。你仍可搜索地点。' : '地图暂未接通。你可以搜索地标或街道选点。' }}
-        </text>
-        <!-- #ifdef H5 -->
-        <MobileAction v-if="mapFailed && !searching" variant="link" @click="retryMap">重载地图</MobileAction>
-        <!-- #endif -->
       </view>
+      <MobileEmptyState v-else-if="fallback && !options.length && (!draft || query.trim())"
+        density="compact" :icon="mapFailed && !searchStatus ? 'location' : 'search'"
+        :title="fallbackTitle" :description="fallbackDescription" :show-actions="mapFailed">
+        <!-- #ifdef H5 -->
+        <MobileAction v-if="mapFailed" class="civic-picker-retry" variant="link" @click="retryMap">重载地图</MobileAction>
+        <!-- #endif -->
+      </MobileEmptyState>
     </view>
   </MobileBottomSheet>
 </template>
 
 <style scoped>
-.civic-picker-search {
+.civic-picker-search--map {
   position: absolute;
   top: 12px;
   left: 12px;
@@ -288,17 +298,22 @@ watch(visible, () => { locationVersion++; selectionVersion++ }, { flush: 'sync' 
 .civic-picker-stage {
   position: relative;
   width: 100%;
-  height: 100%;
+  box-sizing: border-box;
 }
+.civic-picker-stage--map { height: 100%; }
+.civic-picker-stage--fallback { padding: var(--mobile-directory-space-3) var(--mobile-directory-space-4); }
 .civic-picker-map { --mobile-map-height: 100%; }
 .civic-picker-stage { --mobile-loading-size: 16px; --mobile-loading-gap: var(--mobile-directory-space-2); }
 .civic-picker-selection {
-  position: absolute; z-index: 100; left: var(--mobile-directory-space-3); right: 64px; bottom: var(--mobile-directory-space-3); max-width: 360px;
   display: flex; flex-direction: column; gap: var(--mobile-directory-space-2); padding: var(--mobile-directory-space-3);
   background: var(--mobile-workspace-surface); border: 1px solid var(--mobile-workspace-line);
-  border-radius: var(--mobile-directory-radius-control); box-shadow: 0 3px 16px #0002;
+  border-radius: var(--mobile-directory-radius-control);
 }
-.civic-picker-selection--fallback { top: 74px; bottom: auto; right: var(--mobile-directory-space-3); }
+.civic-picker-selection--map {
+  position: absolute; z-index: 100; left: var(--mobile-directory-space-3); right: 64px; bottom: var(--mobile-directory-space-3);
+  max-width: 360px; box-shadow: 0 3px 16px #0002;
+}
+.civic-picker-selection--fallback { margin-top: var(--mobile-directory-space-3); }
 .civic-picker-selection-copy { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .civic-picker-selection-name {
   color: var(--mobile-workspace-ink);
@@ -309,13 +324,15 @@ watch(visible, () => { locationVersion++; selectionVersion++ }, { flush: 'sync' 
 }
 .civic-picker-perspective { font-weight: 750; }
 .civic-picker-status {
+  padding: var(--mobile-directory-space-2);
+  background-color: var(--mobile-workspace-surface);
+  border-radius: var(--mobile-directory-radius-control);
+}
+.civic-picker-status--map {
   position: absolute;
   left: var(--mobile-directory-space-4);
   right: var(--mobile-directory-space-4);
   top: 68px;
-  padding: var(--mobile-directory-space-2);
-  background-color: var(--mobile-workspace-surface);
-  border-radius: var(--mobile-directory-radius-control);
 }
 .civic-picker-note {
   color: var(--mobile-workspace-muted);
@@ -323,7 +340,7 @@ watch(visible, () => { locationVersion++; selectionVersion++ }, { flush: 'sync' 
   line-height: 1.5;
 }
 .civic-picker-control.mobile-action,
-.civic-picker-accept.mobile-action {
+.civic-picker-retry.mobile-action {
   min-height: var(--mobile-directory-touch);
   box-sizing: border-box;
   border-radius: var(--mobile-directory-radius-control);
@@ -334,28 +351,16 @@ watch(visible, () => { locationVersion++; selectionVersion++ }, { flush: 'sync' 
   background-color: var(--mobile-workspace-surface);
   color: var(--mobile-directory-focus);
 }
-.civic-picker-accept.mobile-action {
-  display: flex;
-  width: 100%;
-  margin: 0;
-  flex-direction: row;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  padding: 0 var(--mobile-directory-space-3);
-  color: var(--mobile-directory-on-accent);
-  background-color: var(--mobile-directory-accent-fill);
-  font-weight: 700;
-}
+.civic-picker-accept { width: 100%; }
 /* #ifdef H5 */
-.civic-picker-search {
+.civic-picker-search--map {
   left: max(var(--mobile-directory-space-3), env(safe-area-inset-left));
   right: max(var(--mobile-directory-space-3), env(safe-area-inset-right));
 }
 .civic-picker-search :deep(.mobile-search-group--compact-suggestions .mobile-search__suggestions) {
   max-height: min(288px, calc(var(--mobile-sheet-viewport-height, 100dvh) * 0.36));
 }
-.civic-picker-selection:not(.civic-picker-selection--fallback) {
+.civic-picker-selection--map {
   left: max(var(--mobile-directory-space-3), env(safe-area-inset-left));
   right: calc(56px + max(var(--mobile-directory-space-3), env(safe-area-inset-right)));
   bottom: max(var(--mobile-directory-space-3), env(safe-area-inset-bottom));
@@ -377,7 +382,7 @@ watch(visible, () => { locationVersion++; selectionVersion++ }, { flush: 'sync' 
 .civic-picker-selection-name,
 .civic-picker-selection-copy .civic-picker-note { flex-shrink: 0; overflow-wrap: anywhere; }
 .civic-picker-status { z-index: 95; }
-.civic-picker-stage:not(.civic-picker-stage--fallback) .civic-picker-status { pointer-events: none; }
+.civic-picker-status--map { pointer-events: none; }
 .civic-picker-accept.mobile-action { pointer-events: auto; }
 
 @media (orientation: landscape) and (max-height: 460px) {
@@ -387,7 +392,7 @@ watch(visible, () => { locationVersion++; selectionVersion++ }, { flush: 'sync' 
     padding: var(--mobile-directory-space-2);
   }
   .civic-picker-selection-copy { flex: 1; }
-  .civic-picker-accept.mobile-action { width: auto; flex-shrink: 0; }
+  .civic-picker-accept { width: auto; flex-shrink: 0; }
 }
 /* #endif */
 </style>

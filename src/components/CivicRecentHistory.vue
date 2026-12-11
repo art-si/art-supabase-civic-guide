@@ -6,7 +6,7 @@ import type { MobileIconName } from '@mobile-core/icons'
 import type { Channel } from '@/domain/channels'
 
 defineOptions({ options: { styleIsolation: 'apply-shared' } })
-defineProps<{ recent: readonly Channel[]; iconFor: (channel: Channel) => MobileIconName }>()
+defineProps<{ recent: readonly Channel[]; iconFor: (channel: Channel) => MobileIconName; groupColors: Record<Channel['group'], string> }>()
 const emit = defineEmits<{ clear: []; open: [channel: Channel] }>()
 </script>
 
@@ -15,7 +15,7 @@ const emit = defineEmits<{ clear: []; open: [channel: Channel] }>()
     <MobileAction v-for="item in recent" :key="item.id" class="mobile-directory-row" wrap
       :aria-label="'再次查看' + item.name" @click="emit('open', item)">
       <view class="mobile-directory-row__icon" :class="'civic-tile-icon--' + item.group">
-        <MobileIcon :name="iconFor(item)" size="19px" />
+        <MobileIcon :name="iconFor(item)" size="19px" :color="groupColors[item.group]" />
       </view>
       <text class="mobile-directory-row__title">{{ item.name }}</text>
       <text class="mobile-directory-row__meta">{{ item.phone || '官网' }}</text>

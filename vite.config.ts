@@ -1,10 +1,10 @@
+import { readFileSync } from 'node:fs'
 import { defineConfig, loadEnv } from 'vite'
 import { loadMobilePro } from 'supabase-mobile-pro/scripts/consumer.mjs'
 import { civicEdgeProjectRef, civicNearbyDev } from './server/nearby-dev.ts'
 import { civicAmapJsDev } from './server/amap-js-dev.ts'
 
 function checkPublicLookup(endpoint: string, publicKey: string) {
-  if (!endpoint && !publicKey) return
   const projectRef = civicEdgeProjectRef(endpoint)
   try {
     const encoded = publicKey.split('.')[1]
@@ -20,16 +20,21 @@ export default defineConfig(async ({ command, mode }) => {
     if (value && /(?:AMAP.*SECURITY|AMAP.*WEB_SERVICE_KEY)/i.test(name))
       throw new Error(name + ' 必须是后端环境变量，不能添加 VITE_ 前缀。')
   }
-  const current = loadEnv(mode, root, 'VITE_CIVIC_NEARBY_')
   const readRemote = () => {
     const modeEnv = loadEnv(mode, root, 'VITE_CIVIC_NEARBY_')
-    const release = loadEnv('production', root, 'VITE_CIVIC_NEARBY_')
-    const endpoint = (modeEnv.VITE_CIVIC_NEARBY_ENDPOINT || release.VITE_CIVIC_NEARBY_ENDPOINT || '').trim()
-    const publicKey = (modeEnv.VITE_CIVIC_NEARBY_PUBLIC_KEY || release.VITE_CIVIC_NEARBY_PUBLIC_KEY || '').trim()
-    checkPublicLookup(endpoint, publicKey)
+    // Resolve a pair, never splice credentials from two modes/projects. Local
+    // native, mini-program and LAN builds cannot reach the loopback middleware.
+    const env = mode === 'development' && !modeEnv.VITE_CIVIC_NEARBY_ENDPOINT?.trim() && !modeEnv.VITE_CIVIC_NEARBY_PUBLIC_KEY?.trim()
+      ? loadEnv('production', root, 'VITE_CIVIC_NEARBY_') : modeEnv
+    const endpoint = env.VITE_CIVIC_NEARBY_ENDPOINT?.trim() || ''
+    const publicKey = env.VITE_CIVIC_NEARBY_PUBLIC_KEY?.trim() || ''
+    if (command === 'build' || endpoint || publicKey) checkPublicLookup(endpoint, publicKey)
     return { endpoint, publicKey }
   }
-  checkPublicLookup(current.VITE_CIVIC_NEARBY_ENDPOINT?.trim() || '', current.VITE_CIVIC_NEARBY_PUBLIC_KEY?.trim() || '')
+  const remote = readRemote()
+  const manifest = JSON.parse(readFileSync(new URL('./src/manifest.json', import.meta.url), 'utf8'))
+  // Only declare getLocation in the manifest after WeChat opens the permission for this AppID.
+  const weixinDeviceLocation = manifest['mp-weixin']?.requiredPrivateInfos?.includes('getLocation') === true
   const { createMobileViteConfig, loadMobileAmapJsHandler } = await loadMobilePro(root)
   const config = createMobileViteConfig(root)
   if (command === 'serve' && process.env.UNI_PLATFORM === 'h5') {
@@ -40,5 +45,13 @@ export default defineConfig(async ({ command, mode }) => {
     })))
     config.plugins.push(civicNearbyDev(readRemote))
   }
-  return config
+  return {
+    ...config,
+    define: {
+      ...config.define,
+      __CIVIC_WEIXIN_DEVICE_LOCATION__: JSON.stringify(weixinDeviceLocation),
+      __CIVIC_NEARBY_ENDPOINT__: JSON.stringify(remote.endpoint),
+      __CIVIC_NEARBY_PUBLIC_KEY__: JSON.stringify(remote.publicKey)
+    }
+  }
 })

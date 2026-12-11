@@ -7,6 +7,10 @@ import { captureBrowserGcj02 } from '@mobile-core/location'
 // #ifdef APP
 import { captureNativeGcj02 } from '@mobile-core/location'
 // #endif
+// #ifdef MP-WEIXIN
+import { captureWeixinGcj02 } from '@mobile-core/location'
+declare const __CIVIC_WEIXIN_DEVICE_LOCATION__: boolean
+// #endif
 
 const devicePositionMaxAgeMs = 5 * 60_000
 
@@ -33,8 +37,11 @@ export function useCivicNearby(category: () => NearbyCategory | undefined, hasNe
   const moreError = ref('')
   let directoryRevision = 0
   const mayLocate = ref(false)
-  // #ifndef MP-WEIXIN
+  // #ifdef H5 || APP
   mayLocate.value = true
+  // #endif
+  // #ifdef MP-WEIXIN
+  mayLocate.value = __CIVIC_WEIXIN_DEVICE_LOCATION__
   // #endif
   const locationError = ref('')
   const lookupError = ref('')
@@ -182,8 +189,8 @@ export function useCivicNearby(category: () => NearbyCategory | undefined, hasNe
   watch(editing, open => { if (!open) expireDevicePosition() })
 
   async function locate() {
-    // #ifndef MP-WEIXIN
-    if (!hasNearbyConsent() || locating.value || !lookupEndpoint) return
+    // #ifdef H5 || APP || MP-WEIXIN
+    if (!mayLocate.value || !hasNearbyConsent() || locating.value || !lookupEndpoint) return
     clearLookup()
     chosen.value = undefined
     const request = locationRevision
@@ -196,7 +203,11 @@ export function useCivicNearby(category: () => NearbyCategory | undefined, hasNe
       // #ifdef APP
       point = await captureNativeGcj02({ requirePrecise: true })
       // #endif
-      if (request !== locationRevision) return
+      // #ifdef MP-WEIXIN
+      if (!__CIVIC_WEIXIN_DEVICE_LOCATION__) return
+      point = await captureWeixinGcj02()
+      // #endif
+      if (request !== locationRevision || !hasNearbyConsent()) return
       if (!accurateEnough(point)) {
         locationError.value = '位置精度不足，请手动选地点。'
         return

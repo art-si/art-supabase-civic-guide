@@ -25,7 +25,7 @@ const entries = computed<readonly { key: View; id: string; title: string; icon: 
     <text class="civic-saved-title" role="heading" aria-level="1">常用</text>
     <MobileAction v-for="entry in entries" :id="entry.id" :key="entry.key"
       class="mobile-directory-row civic-saved-entry" wrap @click="emit('open', entry.key)">
-      <view class="mobile-directory-row__icon civic-saved-icon"><MobileIcon :name="entry.icon" size="20px" /></view>
+      <view class="mobile-directory-row__icon civic-saved-icon"><MobileIcon :name="entry.icon" size="20px" tone="accent" /></view>
       <text class="mobile-directory-row__title">{{ entry.title }}</text>
       <text v-if="entry.count" class="mobile-directory-row__meta">{{ entry.count }}</text>
       <MobileIcon class="mobile-directory-row__end" name="chevron" size="15px" tone="muted" />

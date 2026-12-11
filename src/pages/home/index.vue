@@ -36,6 +36,10 @@ import { openNativeWebsite } from '@mobile-core/external-links'
 const groupIcon: Record<Channel['group'], MobileIconName> = {
   emergency: 'warning', service: 'support', complaint: 'receipt', report: 'flag', petition: 'message'
 }
+const groupColor: Record<Channel['group'], string> = {
+  emergency: 'var(--mobile-directory-danger)', service: 'var(--mobile-directory-success)',
+  complaint: 'var(--mobile-directory-info)', report: 'var(--mobile-directory-notice)', petition: 'var(--mobile-directory-info)'
+}
 const tiles: Record<string, { icon: MobileIconName; label?: string; badge?: string }> = {
   'medical-120': { icon: 'heart-pulse' },
   'fire-119': { icon: 'fire' },
@@ -230,6 +234,9 @@ onUnmounted(() => document.removeEventListener('visibilitychange', checkVisibleP
 const locationFromSettings = computed(() => locationTriggerId.value === 'civic-saved-location')
 const homeLocationAction = computed<LocationAction>(() => {
   if (!nearbyAllowed.value && (locationFromSettings.value || !mayLocate.value)) return 'consent'
+  // #ifdef MP-WEIXIN
+  if (locationFromSettings.value) return 'done'
+  // #endif
   if (locationFromSettings.value && !mayLocate.value) return 'done'
   return mayLocate.value ? 'locate' : 'edit'
 })
@@ -382,6 +389,24 @@ watch([canObserveMedicalTail, directory], async ([ready], _, onCleanup) => {
 }, { flush: 'post' })
 // #endif
 const identifying = computed(() => connection.value === 'checking' || locating.value || (nearbyLoading.value && !originName.value))
+const hadLongList = ref(false)
+const facilityKeyboard = ref(0)
+const facilityFocused = ref(false)
+watch([detailOpen, activeCategory, located], () => {
+  hadLongList.value = false
+  facilityKeyboard.value = 0
+  facilityFocused.value = false
+})
+watch(() => directory.value?.places.length, count => { if (count && count >= 3) hadLongList.value = true })
+// Fit short lists and outages to their content; don't move the search field as a long list refreshes.
+const tallDetail = computed(() => Boolean(nearbyHeading.value && located.value && !editing.value && (
+  (directory.value?.places.length || 0) >= 3 ||
+  (hadLongList.value && (searchPending.value || nearbyLoading.value || facilityFocused.value || facilityKeyboard.value > 0))
+)))
+function clearFacilitySearch() {
+  facilityQuery.value = ''
+  searchFacilities('')
+}
 
 watch(detailOpen, open => {
   if (!open) clearLookup(true)
@@ -491,7 +516,15 @@ function copyText(value?: string, successLabel = '链接已复制') {
 </script>
 
 <template>
-  <MobileWorkspace v-if="harmonyPrivacyReady" container-class="mobile-page mobile-directory" scroll-body-id="civic-scroll">
+  <MobileWorkspace v-if="harmonyPrivacyReady" container-class="mobile-page mobile-directory" scroll-body-id="civic-scroll" protect-weixin-capsule>
+    <!-- #ifdef MP-WEIXIN -->
+    <template #header>
+      <view class="civic-wechat-clearance" aria-hidden="true" />
+    </template>
+    <!-- #endif -->
+    <!-- #ifdef APP && VUE3-VAPOR -->
+    <view class="civic-native-clearance" aria-hidden="true" />
+    <!-- #endif -->
     <view v-if="homeView === 'services'" class="civic-frame">
       <view id="civic-view-top-services" class="civic-view-top" aria-hidden="true" />
       <MobileSearch
@@ -502,7 +535,7 @@ function copyText(value?: string, successLabel = '链接已复制') {
           <MobileAction v-if="lookupEndpoint && !located" id="civic-home-location" class="civic-home-location" variant="link"
             :aria-label="homeLocationLabel" :aria-busy="locating" :disabled="locating" @click="openHomeLocation()">
             <view class="civic-location-symbol" :class="{ 'civic-location-pulse': remindLocation }" aria-hidden="true">
-              <MobileIcon name="location" size="23px" />
+              <MobileIcon name="location" size="23px" tone="accent" />
             </view>
           </MobileAction>
         </template>
@@ -522,7 +555,7 @@ function copyText(value?: string, successLabel = '链接已复制') {
           @click="openDetail(item)"
         >
           <view class="civic-tile-icon" :class="'civic-tile-icon--' + item.group">
-            <MobileIcon :name="tiles[item.id]?.icon || groupIcon[item.group]" :size="item.id === 'fire-119' ? '23px' : '25px'" />
+            <MobileIcon :name="tiles[item.id]?.icon || groupIcon[item.group]" :size="item.id === 'fire-119' ? '23px' : '25px'" :color="groupColor[item.group]" />
           </view>
           <text class="civic-tile-label">{{ tiles[item.id]?.label || item.name }}</text>
           <text class="civic-tile-number" :class="{ 'civic-tile-number--urgent': item.group === 'emergency' }">
@@ -532,7 +565,7 @@ function copyText(value?: string, successLabel = '链接已复制') {
       </view>
       <MobileEmptyState
         v-else id="civic-directory-results" class="civic-empty" icon="search" title="没找到匹配的渠道"
-        description="试试「火灾」「公安」或号码，也可以返回查看全部服务。" show-actions
+        show-actions
       >
         <MobileAction v-if="searching && category !== 'all'" variant="link" @click="category = 'all'">在全部分类中搜索</MobileAction>
         <MobileAction v-else variant="link" @click="reset">查看全部服务</MobileAction>
@@ -545,11 +578,11 @@ function copyText(value?: string, successLabel = '链接已复制') {
       <template #hosted-privacy>
         <MobileAction class="mobile-directory-row civic-privacy-setting" wrap @click="openHostedPrivacy">
           <text class="mobile-directory-row__title">查看隐私政策</text>
-          <MobileIcon class="mobile-directory-row__end" name="chevron" size="15px" />
+          <MobileIcon class="mobile-directory-row__end" name="chevron" size="15px" tone="muted" />
         </MobileAction>
         <MobileAction class="mobile-directory-row civic-privacy-setting" wrap @click="confirmPrivacyWithdrawal = true">
           <text class="mobile-directory-row__title">撤回隐私政策同意</text>
-          <MobileIcon class="mobile-directory-row__end" name="chevron" size="15px" />
+          <MobileIcon class="mobile-directory-row__end" name="chevron" size="15px" tone="muted" />
         </MobileAction>
       </template>
       <!-- #endif -->
@@ -567,7 +600,7 @@ function copyText(value?: string, successLabel = '链接已复制') {
       </MobileBottomSheet>
       <MobileBottomSheet v-model="recentOpen" title="最近浏览" close-label="关闭最近浏览"
         trigger-id="civic-saved-recent" body-id="civic-saved-recent-scroll" @after-leave="onRecentLeave">
-        <CivicRecentHistory :recent="recent" :icon-for="iconForChannel" @open="selectRecent" @clear="confirmClear = true" />
+        <CivicRecentHistory :recent="recent" :icon-for="iconForChannel" :group-colors="groupColor" @open="selectRecent" @clear="confirmClear = true" />
       </MobileBottomSheet>
       <MobileBottomSheet v-model="orderOpen" title="首页排序" close-label="完成排序" trigger-id="civic-order" body-id="civic-order-scroll">
         <template #toolbar>
@@ -577,18 +610,19 @@ function copyText(value?: string, successLabel = '链接已复制') {
           </view>
         </template>
         <view v-if="orderOpen" id="civic-sort-grid" ref="orderRoot" class="civic-sort-grid"
-          :class="{ 'civic-sort-grid--settling': orderDrag.settling.value }" role="group" aria-label="可调整的服务">
+          role="group" aria-label="可调整的服务">
           <view v-for="(item, index) in orderRows" :key="item.id" class="civic-sort-tile"
             :id="'sort-' + item.id" :data-reorder-index="index" :style="orderDrag.style(index)"
-            :class="{ 'civic-sort-tile--dragging': orderDrag.from.value === index, 'civic-sort-tile--selected': orderSelected === index }"
+            :class="{ 'civic-sort-tile--dragging': orderDrag.from.value === index, 'civic-sort-tile--settling': orderDrag.settling.value }"
             @touchstart="orderDrag.touchStart(index, $event)" @touchmove="orderDrag.touchMove"
             @touchend="orderDrag.end" @touchcancel="orderDrag.cancel"
             @keydown="orderDrag.key(index, $event)">
             <MobileAction class="civic-sort-action" wrap
+              :class="{ 'civic-sort-action--active': orderDrag.from.value === index || orderSelected === index, 'civic-sort-action--dragging': orderDrag.from.value === index }"
               :aria-label="orderName(item) + '，长按拖动，或点按选择再点目标位置'"
               :aria-pressed="orderSelected === index" @click="chooseOrderTile(index)">
               <view class="civic-sort-icon" :class="'civic-tile-icon--' + item.group">
-                <MobileIcon :name="tiles[item.id]?.icon || groupIcon[item.group]" size="23px" />
+                <MobileIcon :name="tiles[item.id]?.icon || groupIcon[item.group]" size="23px" :color="groupColor[item.group]" />
               </view>
               <text class="civic-sort-label">{{ orderName(item) }}</text>
             </MobileAction>
@@ -597,24 +631,25 @@ function copyText(value?: string, successLabel = '链接已复制') {
       </MobileBottomSheet>
       <MobileBottomSheet
         v-model="detailOpen" :title="selected?.name || '渠道详情'" close-label="关闭详情"
-        :trigger-id="detailTrigger" :tall="Boolean(nearbyHeading && located && !editing)" :body-id="nearbyHeading ? 'civic-medical-viewport' : undefined"
+        :trigger-id="detailTrigger" :tall="tallDetail" :keyboard-height="facilityKeyboard"
+        :body-id="nearbyHeading ? 'civic-medical-viewport' : undefined"
         :refreshable="Boolean(located && !editing && !locating)" :refreshing="refreshingNearby"
         @after-enter="enterServiceDetail" @after-leave="onDetailLeave" @refresh="refreshNearby" @reach-bottom="!lookupError && loadMore()"
       >
         <template v-if="selected?.group === 'emergency' && selected.phone" #toolbar>
           <view class="civic-urgent">
             <MobileAction class="civic-urgent-call" @click="callNumber(selected.phone)">
-              <MobileIcon name="phone" size="18px" />
-              <text>拨打 {{ selected.phone }}</text>
+              <MobileIcon name="phone" size="18px" color="var(--mobile-directory-on-danger)" />
+              <text class="civic-urgent-call-label">拨打 {{ selected.phone }}</text>
             </MobileAction>
           </view>
         </template>
         <view v-if="selected" class="civic-detail">
           <view v-if="selected.group !== 'emergency'" class="civic-detail-section civic-primary">
             <text class="civic-detail-text">{{ selected.summary }}</text>
-            <view class="civic-contact">
+            <view class="civic-contact civic-contact--primary">
               <MobileAction v-if="selected.phone" class="civic-dial" @click="callNumber(selected.phone)">
-                <MobileIcon name="phone" size="17px" />
+                <MobileIcon name="phone" size="17px" color="var(--mobile-directory-info)" />
                 <text class="civic-dial-text">拨打 {{ selected.phone }}</text>
               </MobileAction>
               <!-- #ifdef H5 -->
@@ -624,7 +659,7 @@ function copyText(value?: string, successLabel = '链接已复制') {
               <MobileAction v-if="selected.url" variant="link" @click="openOfficial(selected.url)">{{ officialLabel }}</MobileAction>
               <!-- #endif -->
               <!-- #ifdef MP-WEIXIN -->
-              <MobileAction v-if="selected.url" variant="link" @click="copyText(selected.url)">复制{{ officialLabel.replace(/^(打开|前往)/, '') }}链接</MobileAction>
+              <MobileAction v-if="selected.url" class="civic-link civic-official" variant="link" @click="copyText(selected.url)">复制{{ officialLabel.replace(/^(打开|前往)/, '') }}链接</MobileAction>
               <!-- #endif -->
             </view>
           </view>
@@ -641,21 +676,30 @@ function copyText(value?: string, successLabel = '链接已复制') {
             </view>
           </view>
           <view v-if="activeCategory" class="civic-detail-section civic-position">
-            <view class="civic-position-row">
-              <MobileIcon class="civic-position-pin" name="location" size="20px" />
+            <MobileEmptyState v-if="connection === 'off'" density="compact" icon="location" title="附近查询暂不可用" :show-actions="Boolean(lookupEndpoint)">
+              <MobileAction v-if="lookupEndpoint" class="civic-plain-action civic-origin-action" variant="link" @click="onEnter">重新连接</MobileAction>
+            </MobileEmptyState>
+            <MobileEmptyState v-else-if="connection === 'ready' && !located && !locating && !editing" density="compact" icon="location"
+              :title="locationError ? '定位未完成' : '尚未获取位置'" :description="locationError || undefined" show-actions>
+              <MobileAction class="civic-plain-action civic-origin-action" variant="link" @click="locateFromServiceDetail">
+                {{ !nearbyAllowed ? '开启位置服务' : mayLocate ? (locationError ? '重新定位' : '使用当前位置') : '设置查询地点' }}
+              </MobileAction>
+              <MobileAction v-if="locationError && nearbyAllowed && mayLocate" class="civic-plain-action civic-origin-action" variant="link" @click="editDetailLocation">选择地点</MobileAction>
+            </MobileEmptyState>
+            <view v-else class="civic-position-row">
+              <MobileIcon class="civic-position-pin" name="location" size="20px" tone="accent" />
               <view class="civic-position-info" aria-live="polite">
                 <text v-if="located" class="civic-position-caption">{{ chosen ? '选定位置' : directory?.landmark?.relation === 'nearby' ? '当前位置附近的地标' : '当前位置' }}</text>
                 <text v-if="originName" class="civic-position-address">{{ originName }}</text>
                 <MobileSkeleton v-else-if="identifying" class="civic-position-skeleton" label="正在识别位置" row="text" bare />
                 <text v-else class="civic-position-address">
-                  {{ connection === 'off' ? (lookupEndpoint ? '暂时无法连接地图' : '附近查询暂未开放') : connection === 'checking' ? '正在连接附近查询' : located ? '无法识别地点名称' : locationError || (nearbyAllowed ? '已同意，尚未获取位置' : nearbyHeading) }}
+                  {{ located ? '已定位，地名暂未识别' : '正在获取位置' }}
                 </text>
                 <text v-if="originAddress" class="civic-source-meta">{{ originAddress }}</text>
                 <text v-if="!chosen && directory?.landmark?.relation === 'nearby'" class="civic-source-meta">
                   距地标约 {{ displayDistance(directory.landmark.distanceM) }}
                 </text>
               </view>
-              <MobileAction v-if="connection === 'off' && lookupEndpoint" variant="link" class="civic-plain-action civic-origin-action" @click="onEnter">重试</MobileAction>
               <view v-if="connection === 'ready' && located" class="civic-origin-actions">
                 <MobileAction v-if="positionText && !editing" class="civic-plain-action civic-origin-action" variant="link" @click="copyPosition" aria-label="复制位置">复制</MobileAction>
                 <MobileAction v-if="!editing" id="civic-edit-position" class="civic-plain-action civic-origin-action" variant="link" @click="editDetailLocation">
@@ -664,21 +708,18 @@ function copyText(value?: string, successLabel = '链接已复制') {
                 <MobileAction v-else class="civic-plain-action civic-origin-action" variant="link" @click="cancelEdit">取消</MobileAction>
               </view>
             </view>
-            <MobileAction v-if="connection === 'ready' && !located && !locating && !editing"
-              class="civic-plain-action civic-origin-action" variant="link" @click="locateFromServiceDetail">
-              {{ !nearbyAllowed ? '开启位置服务' : mayLocate ? (locationError ? '重新定位' : '使用当前位置') : '设置查询地点' }}
-            </MobileAction>
           </view>
           <view v-if="nearbyHeading && !editing && connection === 'ready' && (located || locating)" class="civic-detail-section civic-nearby">
             <MobileSearch v-if="located" class="civic-facility-search" v-model="facilityQuery"
               name="civic-facility-search" :label="isMedical ? '搜索医院和急诊' : '搜索' + nearbyHeading"
               :placeholder="isMedical ? '搜医院或专科关键词' : '搜机构名称或地址'"
-              :maxlength="45" live :debounce="500" action-label="" @search="searchFacilities" />
+              :maxlength="45" live :debounce="500" action-label="" @search="searchFacilities" @keyboard="facilityKeyboard = $event"
+              @focusin="facilityFocused = true" @focusout="facilityFocused = false" />
             <CivicNearbyList :heading="nearbyHeading" :directory="directory" :medical="isMedical"
               :emergency="selected.group === 'emergency'" :searching="searchPending || (nearbyLoading && !refreshingNearby)"
               :locating="locating" :search-query="facilityQuery" :error="lookupError" :loading-more="loadingMore"
               :more-error="moreError" :favorite-ids="favoriteIds" @dial="callNumber" @favorite="toggleFavorite"
-              @retry="refresh()" @load-more="loadMore" @copy-source="copyText($event, '来源链接已复制')">
+              @retry="refresh()" @clear-search="clearFacilitySearch" @load-more="loadMore" @copy-source="copyText($event, '来源链接已复制')">
               <!-- #ifdef H5 -->
               <view v-if="directory?.nextCursor" ref="medicalTail" class="civic-medical-tail" aria-hidden="true" />
               <!-- #endif -->
@@ -703,7 +744,7 @@ function copyText(value?: string, successLabel = '链接已复制') {
               <a class="civic-link" :href="selected.sourceUrl" target="_blank" rel="noopener noreferrer">查看官方来源 ↗</a>
               <!-- #endif -->
               <!-- #ifndef H5 -->
-              <MobileAction variant="link" @click="copyText(selected.sourceUrl)">复制官方来源</MobileAction>
+              <MobileAction class="civic-link" variant="link" @click="copyText(selected.sourceUrl)">复制官方来源</MobileAction>
               <!-- #endif -->
             </view>
           </template>
@@ -737,8 +778,8 @@ function copyText(value?: string, successLabel = '链接已复制') {
 <style>
 /* #ifdef APP-HARMONY */
 .civic-privacy-wait { display: flex; flex-direction: column; padding: 80px 24px 24px; gap: 16px; }
-.civic-privacy-wait-title { font-size: 20px; font-weight: 700; }
-.civic-privacy-wait-copy { font-size: 15px; line-height: 1.5; }
+.civic-privacy-wait-title { font-size: var(--mobile-type-title, 20px); font-weight: 700; }
+.civic-privacy-wait-copy { font-size: var(--mobile-type-body, 16px); line-height: 1.5; }
 .civic-privacy-wait-button { min-height: 44px; }
 /* #endif */
 .civic-frame {
@@ -749,6 +790,13 @@ function copyText(value?: string, successLabel = '链接已复制') {
   /* #endif */
 }
 .civic-view-top { height: 1px; flex-shrink: 0; }
+/* #ifdef APP && VUE3-VAPOR */
+.civic-native-clearance { height: var(--mobile-safe-top, 0px); flex-shrink: 0; }
+/* #endif */
+/* #ifdef MP-WEIXIN */
+.civic-wechat-clearance { height: var(--mobile-capsule-top); }
+.civic-frame { padding-top: var(--mobile-directory-space-2); }
+/* #endif */
 .civic-saved { display: flex; flex-direction: column; }
 .civic-privacy-setting { min-height: 44px; }
 .civic-order-intro { display: flex; flex-direction: column; padding: 0 2px; }
@@ -756,17 +804,17 @@ function copyText(value?: string, successLabel = '链接已复制') {
 .civic-order-a11y { position: absolute; width: 1px; height: 1px; overflow: hidden; }
 .civic-sort-grid { width: 100%; padding: 4px 12px 16px; box-sizing: border-box; display: flex; flex-direction: row; flex-wrap: wrap; }
 .civic-sort-tile { position: relative; box-sizing: border-box; width: 25%; min-width: 0; padding: 3px; transition: transform 170ms cubic-bezier(.2,.72,.3,1); }
-.civic-sort-tile--dragging, .civic-sort-grid--settling .civic-sort-tile { transition: none; }
+.civic-sort-tile--dragging, .civic-sort-tile--settling { transition: none; }
 .civic-sort-action.mobile-action { display: flex; flex-direction: column; justify-content: flex-start; align-items: center;
   width: 100%; min-height: 66px; margin: 0; padding: 5px 2px; border-radius: 10px; background-color: transparent; }
-.civic-sort-tile--dragging .civic-sort-action.mobile-action, .civic-sort-tile--selected .civic-sort-action.mobile-action { background-color: var(--mobile-directory-subtle); }
+.civic-sort-action--active.mobile-action { background-color: var(--mobile-directory-subtle); }
 .civic-sort-icon { width: 30px; height: 30px; display: flex; flex-direction: row; align-items: center; justify-content: center; margin-bottom: 4px; }
 .civic-sort-label { color: var(--mobile-workspace-ink); font-size: var(--mobile-type-label, 13px); line-height: 1.35; font-weight: 650; text-align: center; }
 /* #ifdef H5 */
 .civic-sort-grid { overflow-anchor: none; }
 .civic-saved .mobile-directory-row__title { overflow-wrap: anywhere; }
 .civic-sort-tile { -webkit-touch-callout: none; user-select: none; }
-.civic-sort-tile--dragging .civic-sort-action.mobile-action { box-shadow: 0 6px 18px rgba(23, 50, 42, .18); cursor: grabbing; transform: scale(1.03); }
+.civic-sort-action--dragging.mobile-action { box-shadow: 0 6px 18px rgba(23, 50, 42, .18); cursor: grabbing; transform: scale(1.03); }
 @media (min-width: 620px) and (max-height: 500px) { .civic-sort-tile { width: 16.6667%; } }
 .civic-sort-label { overflow-wrap: anywhere; }
 @media (max-width: 360px) {
@@ -779,7 +827,7 @@ function copyText(value?: string, successLabel = '链接已复制') {
 }
 @media (prefers-reduced-motion: reduce) {
   .civic-sort-tile { transition: none; }
-  .civic-sort-tile--dragging .civic-sort-action.mobile-action { transform: none; }
+  .civic-sort-action--dragging.mobile-action { transform: none; }
 }
 /* #endif */
 .civic-source-meta { color: var(--mobile-workspace-muted); font-size: var(--mobile-type-caption, 13px); line-height: 1.55; }
@@ -797,23 +845,29 @@ function copyText(value?: string, successLabel = '链接已复制') {
   background-color: transparent; text-align: center;
 }
 .civic-category-tab--active.mobile-action { border-bottom-color: var(--mobile-directory-focus); }
-.civic-category-label { color: var(--mobile-workspace-muted); font-size: var(--mobile-type-name); font-weight: 600; line-height: 1.35; }
+.civic-category-label { color: var(--mobile-workspace-muted); font-size: var(--mobile-type-label); font-weight: 600; line-height: 1.35; }
 .civic-category-label--active { color: var(--mobile-directory-focus); font-weight: 750; }
 /* #ifdef H5 */
 .civic-category-tab.mobile-action { flex-basis: max(var(--mobile-directory-touch), 2.75rem); }
 .civic-category-tab.mobile-action:focus-visible { outline: 2px solid var(--mobile-workspace-focus); outline-offset: -3px; }
 /* #endif */
-.civic-grid { display: flex; flex-direction: row; flex-wrap: wrap; align-items: stretch; margin-top: var(--mobile-directory-space-4); }
+/* #ifdef MP-WEIXIN */
+.civic-category-tab.mobile-action { flex-basis: max(var(--mobile-directory-touch), calc(var(--mobile-type-label, 13px) * 2 + 12px)); }
+/* #endif */
+.civic-grid { display: flex; flex-direction: row; flex-wrap: wrap; align-items: stretch; margin-top: var(--mobile-directory-space-3); }
+/* #ifdef MP-WEIXIN */
+.civic-grid { row-gap: var(--mobile-directory-space-2); }
+/* #endif */
 .civic-tile.mobile-action {
   display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
-  width: 25%; min-width: 0; min-height: 92px; box-sizing: border-box;
-  margin: 0; padding: 12px 3px 8px; white-space: normal; text-align: center;
+  width: 25%; min-width: 0; min-height: 84px; box-sizing: border-box;
+  margin: 0; padding: 8px 3px 6px; white-space: normal; text-align: center;
   border: 0; border-radius: 8px;
   color: var(--mobile-workspace-ink); background-color: transparent;
 }
 .civic-tile-icon {
   display: flex; flex-direction: row; align-items: center; justify-content: center;
-  width: 36px; height: 36px; margin-bottom: var(--mobile-directory-space-1);
+  width: 32px; height: 32px; margin-bottom: var(--mobile-directory-space-1);
 }
 .civic-tile-icon--emergency { color: var(--mobile-directory-danger); }
 .civic-tile-icon--service { color: var(--mobile-directory-success); }
@@ -824,21 +878,30 @@ function copyText(value?: string, successLabel = '链接已复制') {
 .civic-tile-number { color: var(--mobile-workspace-muted); font-size: var(--mobile-type-caption, 13px); line-height: 1.35; margin-top: 3px; }
 .civic-tile-number--urgent { color: var(--mobile-directory-danger); font-weight: 750; }
 .civic-empty { margin-top: 12px; }
-.civic-nearby { align-items: flex-start; }
+.civic-nearby { align-items: stretch; }
 .civic-primary { margin-top: 0; }
-.civic-primary .civic-contact { gap: 12px; }
+.civic-contact--primary { gap: var(--mobile-directory-space-2); }
 .civic-official { font-weight: 700; }
+/* #ifdef H5 || MP-WEIXIN */
+.civic-link {
+  --mobile-action-link-padding: 0;
+  display: inline-flex; align-items: center; justify-content: flex-start; min-height: var(--mobile-directory-touch);
+  color: var(--mobile-workspace-accent); font-size: var(--mobile-type-label, 13px); font-weight: 700;
+  text-decoration: underline; text-underline-offset: 3px;
+}
+/* #endif */
 .civic-position-row {
   display: flex; flex-direction: row; align-items: flex-start; gap: var(--mobile-directory-space-2); padding: 4px 0;
 }
 .civic-position-info { display: flex; flex-direction: column; flex: 1; min-width: 0; gap: 3px; }
-.civic-position-address { color: var(--mobile-workspace-ink); font-size: var(--mobile-type-heading, 16px); line-height: 1.45; font-weight: 700; }
-.civic-urgent { display: flex; flex-direction: column; padding: 0 0 8px; }
+.civic-position-address { color: var(--mobile-workspace-ink); font-size: var(--mobile-type-action, 15px); line-height: 1.45; font-weight: 700; }
+.civic-urgent { display: flex; flex-direction: column; }
 .civic-urgent-call.mobile-action {
   display: flex; flex-direction: row; align-items: center; justify-content: center; gap: var(--mobile-directory-space-2);
-  min-height: 48px; border-radius: 10px; margin-bottom: 2px;
+  min-height: 48px; border-radius: 10px;
   color: var(--mobile-directory-on-danger); background-color: var(--mobile-directory-danger-fill); font-weight: 750;
 }
+.civic-urgent-call-label { color: var(--mobile-directory-on-danger); font-weight: 750; }
 .civic-detail { display: flex; flex-direction: column; padding: 0 var(--mobile-directory-space-4) var(--mobile-directory-space-3); }
 .civic-detail-section { display: flex; flex-direction: column; margin-top: var(--mobile-directory-space-3); }
 .civic-detail-label { color: var(--mobile-workspace-ink); font-size: var(--mobile-type-name, 14px); font-weight: 750; }
@@ -854,8 +917,8 @@ function copyText(value?: string, successLabel = '链接已复制') {
   padding: 6px 12px; margin: 0 12px 0 0; border-radius: 10px;
   background-color: var(--mobile-directory-subtle); color: var(--mobile-directory-info);
 }
-.civic-dial-text { margin-left: 6px; font-weight: 700; }
-.civic-source { display: flex; flex-direction: column; align-items: flex-start; border-top: 1px solid var(--mobile-workspace-line); margin-top: 16px; padding-top: 10px; }
+.civic-dial-text { margin-left: 6px; color: var(--mobile-directory-info); font-weight: 700; }
+.civic-source { display: flex; flex-direction: column; align-items: flex-start; border-top: 1px solid var(--mobile-workspace-line); margin-top: var(--mobile-space-4); padding-top: var(--mobile-space-3); }
 /* #ifdef H5 */
 .civic-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(22%, 3.8rem)), 1fr)); row-gap: var(--mobile-directory-space-2); }
 .civic-tile.mobile-action:focus-visible { outline: 2px solid var(--mobile-workspace-focus); outline-offset: -2px; }
@@ -863,24 +926,24 @@ function copyText(value?: string, successLabel = '链接已复制') {
   .civic-tile.mobile-action:hover .civic-tile-label { color: var(--mobile-workspace-accent); }
 }
 .civic-tile.mobile-action { width: 100%; height: 100%; margin: 0; }
-.civic-tile-label { overflow-wrap: anywhere; font-size: var(--mobile-directory-readable-label); }
-.civic-tile-number { font-variant-numeric: tabular-nums; font-size: var(--mobile-directory-readable-label); }
+.civic-tile-label { overflow-wrap: anywhere; }
+.civic-tile-number { font-variant-numeric: tabular-nums; }
 .civic-detail-text { overflow-wrap: anywhere; }
-.civic-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--mobile-workspace-accent); text-underline-offset: 3px; }
 .civic-link:focus-visible { outline: 2px solid var(--mobile-workspace-focus); outline-offset: 2px; }
 @media (min-width: 660px) {
-  .civic-home-search { --mobile-workspace-action-height: 48px; --mobile-type-input: 16px; }
+  .civic-home-search { --mobile-workspace-action-height: 48px; }
   .civic-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); row-gap: 12px; }
 }
 /* #endif */
 .civic-position { margin-top: 0; padding: 6px 0 12px; }
 .civic-position-pin { color: var(--mobile-workspace-accent); margin-top: 1px; }
 .civic-origin-actions { display: flex; flex-direction: row; flex-shrink: 0; gap: 2px; }
-.civic-origin-action.mobile-action { min-width: 44px; padding: 0 4px; }
+.civic-origin-action.mobile-action { min-width: var(--mobile-directory-touch); padding: 0 var(--mobile-directory-space-1); font-size: var(--mobile-type-label, 13px); }
 .civic-position-caption { color: var(--mobile-workspace-muted); font-size: var(--mobile-type-caption, 13px); line-height: 1.4; }
 .civic-home-location.mobile-action {
   display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-  width: 44px; height: 44px; margin: 0; padding: 0;
+  width: var(--mobile-directory-touch); height: var(--mobile-directory-touch);
+  min-height: var(--mobile-directory-touch); margin: 0; padding: 0;
   color: var(--mobile-workspace-accent); background-color: transparent;
 }
 .civic-location-symbol { display: flex; align-items: center; justify-content: center; }

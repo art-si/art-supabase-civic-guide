@@ -21,8 +21,11 @@ function localDevEndpoint() {
   return ''
 }
 const localEndpoint = localDevEndpoint()
-export const lookupEndpoint = localEndpoint || String(import.meta.env.VITE_CIVIC_NEARBY_ENDPOINT || '').trim()
-const lookupPublicKey = String(import.meta.env.VITE_CIVIC_NEARBY_PUBLIC_KEY || '').trim()
+// Injected by the host Vite config for H5, WeChat and Harmony/Vapor alike.
+declare const __CIVIC_NEARBY_ENDPOINT__: string
+declare const __CIVIC_NEARBY_PUBLIC_KEY__: string
+export const lookupEndpoint = localEndpoint || __CIVIC_NEARBY_ENDPOINT__
+const lookupPublicKey = __CIVIC_NEARBY_PUBLIC_KEY__
 
 export function devLookupReady(): Promise<boolean> {
   if (!localEndpoint || lookupEndpoint !== localEndpoint) return Promise.resolve(true)
@@ -78,7 +81,7 @@ function requestLookup(data: Record<string, unknown>) {
       reject(new Error('位置服务尚未配置。')); return
     }
     uni.request({
-      url: lookupEndpoint, method: 'POST', timeout: 9000,
+      url: lookupEndpoint, method: 'POST', timeout: 22_000,
       header: { 'content-type': 'application/json', ...(lookupPublicKey && lookupEndpoint !== localEndpoint
         ? { apikey: lookupPublicKey, authorization: 'Bearer ' + lookupPublicKey } : {}) }, data,
       success(result) {
@@ -97,9 +100,19 @@ function requestLookup(data: Record<string, unknown>) {
             ? '查询较多，请在约 ' + seconds + ' 秒后重试。' : '查询较多，请稍后再试。'))
           return
         }
-        reject(new Error('位置服务暂不可用，请稍后重试。'))
+        if (result.statusCode === 401 || result.statusCode === 403) {
+          reject(new Error('当前访问未获地图服务许可。')); return
+        }
+        if (result.statusCode === 504 || body?.code === 'UPSTREAM_TIMEOUT') {
+          reject(new Error('地图查询超时，请重试。')); return
+        }
+        if (body?.code === 'UPSTREAM_UNREACHABLE') {
+          reject(new Error('暂时连不上地图服务，请稍后重试。')); return
+        }
+        reject(new Error('地图服务未能返回结果，请稍后重试。'))
       },
-      fail: () => reject(new Error('位置服务暂不可用，请稍后重试。'))
+      fail: error => reject(new Error(/timeout|timed?\s*out/i.test(error.errMsg || '')
+        ? '地图查询超时，请重试。' : '未能连接地图服务，请检查网络后重试。'))
     })
   })
 }

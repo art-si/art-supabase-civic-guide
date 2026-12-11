@@ -26,7 +26,9 @@ pnpm dev:h5
 
 ### 本机与正式环境
 
-本机 H5 预览用 `pnpm dev:h5`，端口由启动日志给出。地点搜索、逆地理和附近机构查询都走正式 Supabase Edge，不再从本机直接访问高德 Web 服务。回环同源的 `/api/civic-nearby` 只是开发转发，不提供本地数据；需要在本机忽略提交的 `.env.production.local`（或 `.env.local`）配置同一项目的 `VITE_CIVIC_NEARBY_ENDPOINT` 与公开 anon JWT `VITE_CIVIC_NEARBY_PUBLIC_KEY`。端口可变；该转发不供局域网或生产部署使用。没有配置时不填充示例，不影响固定热线。
+本机 H5 预览用 `pnpm dev:h5`，端口由启动日志给出。地点搜索、逆地理和附近机构查询都走正式 Supabase Edge。回环同源的 `/api/civic-nearby` 只是开发转发，不提供本地数据，也不开放给局域网。没有配置时不填充示例，不影响固定热线。
+
+H5、微信和鸿蒙均在**构建时**读取 Civic 工程根目录的配置。将同一项目的 `VITE_CIVIC_NEARBY_ENDPOINT`（`https://<项目 ref>.supabase.co/functions/v1/civic-nearby`）与 `VITE_CIVIC_NEARBY_PUBLIC_KEY`（该项目公开 anon JWT）成对放在已忽略的 `.env.production.local`，或由构建机环境变量同时提供。开发模式两项均未设时，才整对复用生产配置；自定义模式不回退。局域网 H5、微信和鸿蒙直接访问正式函数，不使用本机转发；H5 精确定位还需安全上下文与授权来源，微信端需配置合法域名。生产构建遇到缺项、非 anon 或项目不匹配即停止。改配置后须重启开发服务或重新构建安装包，旧包不会自动更新。不要在前端配置服务端密钥。
 
 正式环境使用与 Pro 子仓共用的 Supabase 项目，并独立发布 `civic-nearby`；客户端 `VITE_CIVIC_NEARBY_ENDPOINT` 只填 HTTPS 函数地址，`VITE_CIVIC_NEARBY_PUBLIC_KEY` 填该项目的公开 anon JWT，不能填服务端密钥。将 `CIVIC_AMAP_WEB_SERVICE_KEY`、`CIVIC_NEARBY_ORIGINS` 放在函数端 Secret，后者为逗号分隔的允许源。函数需要先应用本项目的计数迁移 `20261211022928_civic_nearby_budget_v2.sql`（只使用 Civic 专属对象，不改共享 private 架构权限；旧接口和新版共用额度），使用服务端身份执行共享预算：每分钟最多 24 次、每天最多 600 次请求，仅保存汇总计数，不保存位置或搜索词；预算服务不可用时拒绝查询。分钟和日限额分别提示恢复时间；均不影响固定热线。微信等客户端另核对 HTTPS 合法请求域名及定位权限。公开前仍需落实网关限流、地图授权与配额；CORS 和公开 anon key 都不是防滥用措施。无专用 Key 或目标服务时，不显示假机构或返回模拟示例。
 
@@ -70,5 +72,5 @@ pnpm dev:h5
 
 - 普通本机预览会自动复用外层主仓。发版前从独立目录检出，确保不在 Pro 的 `modules` 下、不设置 `MOBILE_PRO_ROOT`，按锁文件安装，检查 `pnpm typecheck`、`pnpm build:h5`、`pnpm build:mp-weixin`、`pnpm build:x:app-harmony`。锁文件必须固定到已发布并包含地图、目录样式和拖拽实现的 Pro 版本；临时候选包不能当正式锁文件提交。
 - 真机检查未授权时紧急热线独立可用、地图不可用时正确降级、旧定位不覆盖手选、同位置刷新失败保留号码、微信无滚动空间时可继续加载。测试时只验证系统拨号界面，不接通紧急电话。
-- 微信小程序当前用手选地点，不申请设备定位；发布时仍需核对正式 AppID、生产 HTTPS 请求合法域名和实际可用性。鸿蒙需要本应用专用签名，编译资源不是签名发行包。
+- 微信小程序沿用民生路标自己的地点搜索、预览和确认流程，不跳转微信原生地图。H5 配有高德 JS Key 时仍保留应用内高德地图。自动定位的适配代码不随本构建启用：只有正式 AppID 的 getLocation 获批、隐私指引同步后，才在 manifest 声明 getLocation 与位置用途并独立真机验收。热线不依赖定位；发布前仍须核对生产 HTTPS 请求合法域名。鸿蒙需要本应用专用签名，编译资源不是签名发行包。
 - 医疗列表按直线距离，仅列能查到公开电话的机构。经核实的院区以短标签注明急诊服务。急诊类型和电话用途以院区官方出处为准，不能把院方公开电话标作 120 调度。
