@@ -253,13 +253,28 @@ function afterCursor(place: Pick<Place, 'id' | 'distanceM'>, cursor: Cursor) {
       compareId(place.id, cursor.afterPlaceId) > 0)
 }
 
+type QuotaWindow = 'minute' | 'day'
+type BudgetDecision = { allowed: true } | { allowed: false; window: QuotaWindow; retryAfter: number }
+export function parseBudgetDecision(value: unknown): BudgetDecision {
+  if (isObject(value)) {
+    if (value.allowed === true) return { allowed: true }
+    const window = value.window, seconds = value.retryAfter
+    if (value.allowed === false && (window === 'minute' || window === 'day') && typeof seconds === 'number' &&
+      Number.isInteger(seconds) && seconds >= 1 && seconds <= (window === 'day' ? 86400 : 60)) {
+      return { allowed: false, window, retryAfter: seconds }
+    }
+  }
+  throw new Error('Invalid quota response')
+}
+
 export function createNearbyHandler(options: {
   map: AmapWebService; staticMap?: (point: Point) => Promise<string>; allowedOrigins: readonly string[];
-  requestsPerMinute?: number; clock?: () => number
+  requestsPerMinute?: number; clock?: () => number; claimBudget?: () => Promise<BudgetDecision>
 }) {
   const { map } = options
   const clock = options.clock || Date.now
   let slot = -1, count = 0
+  let blocked: { window: QuotaWindow; until: number } | undefined
   return async (request: Request) => {
     const origin = request.headers.get('origin')
     const headers = new Headers({ 'Cache-Control': 'no-store', Vary: 'Origin',
@@ -267,8 +282,9 @@ export function createNearbyHandler(options: {
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers })
     if (origin && !options.allowedOrigins.includes(origin)) return json({ code: 'ORIGIN_DENIED' }, 403)
     if (origin) headers.set('Access-Control-Allow-Origin', origin)
+    headers.set('Access-Control-Expose-Headers', 'Retry-After')
     headers.set('Access-Control-Allow-Methods', 'POST, OPTIONS')
-    headers.set('Access-Control-Allow-Headers', 'Content-Type')
+    headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization, apikey')
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers })
     if (request.method !== 'POST') return json({ code: 'METHOD_NOT_ALLOWED' }, 405)
     if (!map.configured || !options.allowedOrigins.length) return json({ code: 'NOT_CONFIGURED' }, 503)
@@ -287,13 +303,29 @@ export function createNearbyHandler(options: {
     const cursor = input.category !== 'location' && !searchOrigin && !mapPreview ? directoryCursor(input) : undefined
     if (!searchOrigin && !mapPreview && input.category !== 'location' && (!cursor || (input.query !== undefined && typeof input.query !== 'string') ||
       query.length > 80 || /[\x00-\x1f\x7f]/.test(query))) return json({ code: 'INVALID_REQUEST' }, 400)
-    const minute = Math.floor(clock() / 60000)
-    if (slot !== minute) { slot = minute; count = 0 }
-    if (count >= (options.requestsPerMinute ?? 24)) {
-      headers.set('Retry-After', String(60 - Math.floor(clock() / 1000) % 60))
-      return json({ code: 'TRY_LATER' }, 429)
+    const limited = (window: QuotaWindow, retryAfter: number) => {
+      headers.set('Retry-After', String(retryAfter))
+      return json({ code: 'TRY_LATER', window, retryAfter }, 429)
     }
-    count++
+    const now = clock()
+    if (options.claimBudget) {
+      // The shared counter is authoritative (including day exhaustion). A local
+      // minute limiter must not replace its daily reset time with 60 seconds.
+      if (blocked && blocked.until > now) return limited(blocked.window, Math.ceil((blocked.until - now) / 1000))
+      let claim: BudgetDecision
+      try { claim = await options.claimBudget() } catch { return json({ code: 'NOT_CONFIGURED' }, 503) }
+      if (claim.allowed === false) {
+        const until = now + claim.retryAfter * 1000
+        if (!blocked || until >= blocked.until) blocked = { window: claim.window, until }
+        return limited(claim.window, claim.retryAfter)
+      }
+    } else {
+      // The loopback dev server has no production credentials or shared DB.
+      const minute = Math.floor(now / 60000)
+      if (slot !== minute) { slot = minute; count = 0 }
+      if (count >= (options.requestsPerMinute ?? 24)) return limited('minute', 60 - Math.floor(now / 1000) % 60)
+      count++
+    }
     if (mapPreview && isPoint(input)) {
       if (!options.staticMap) return json({ code: 'NOT_CONFIGURED' }, 503)
       try { return json({ image: await options.staticMap(input) }) }

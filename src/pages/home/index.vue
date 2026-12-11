@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import MobileAction from '@mobile-core/components/MobileAction.vue'
 import MobileBottomSheet from '@mobile-core/components/MobileBottomSheet.vue'
 import MobileConfirmDialog from '@mobile-core/components/MobileConfirmDialog.vue'
 import MobileEmptyState from '@mobile-core/components/MobileEmptyState.vue'
 import MobileIcon from '@mobile-core/components/MobileIcon.vue'
 import MobileSearch from '@mobile-core/components/MobileSearch.vue'
-import MobileLoadingStatus from '@mobile-core/components/MobileLoadingStatus.vue'
 import MobileSkeleton from '@mobile-core/components/MobileSkeleton.vue'
 import MobileWorkspace from '@mobile-core/components/MobileWorkspace.vue'
 import MobileBottomNav from '@mobile-core/components/MobileBottomNav.vue'
@@ -15,10 +14,20 @@ import { useMediaReorder } from '@mobile-core/media-reorder'
 import type { MobileIconName } from '@mobile-core/icons'
 import { directoryTabs, searchDirectory, type DirectoryTab } from '@/domain/directory'
 import { channels, type Channel } from '@/domain/channels'
-import { arrangedDirectory, emptyUsage, readDirectoryOrder, readUsage, recordView, saveDirectoryOrder, saveUsage } from '@/domain/usage'
-import { directoryHeadings, displayDistance, lookupCategory, lookupEndpoint } from '@/domain/nearby-lookup'
+import { arrangedDirectory, defaultDirectoryOrder, emptyUsage, readDirectoryOrder, readUsage, recordView, saveDirectoryOrder, saveUsage } from '@/domain/usage'
+import { directoryHeadings, displayDistance, lookupCategory, lookupEndpoint, type NearbyPlace } from '@/domain/nearby-lookup'
 import { useCivicNearby } from '@/composables/useCivicNearby'
 import CivicLocationPicker from '@/components/CivicLocationPicker.vue'
+import CivicLocationDialogs from '@/components/CivicLocationDialogs.vue'
+import CivicNearbyList from '@/components/CivicNearbyList.vue'
+import CivicSavedView from '@/components/CivicSavedView.vue'
+import CivicFavoriteInstitutions from '@/components/CivicFavoriteInstitutions.vue'
+import { useFavoriteInstitutions } from '@/domain/favorite-institutions'
+import { dialOrOfferCopy } from '@mobile-core/phone-dialer'
+import { onShow } from '@dcloudio/uni-app'
+// #ifdef APP-HARMONY
+import { civicHostedPrivacyStatus, civicHostedPrivacyUrl, civicRequestHostedPrivacy, civicWithdrawHostedPrivacy } from '@/uni_modules/civic-harmony-privacy'
+// #endif
 // #ifdef APP
 import { openNativeWebsite } from '@mobile-core/external-links'
 // #endif
@@ -50,20 +59,82 @@ const tiles: Record<string, { icon: MobileIconName; label?: string; badge?: stri
   'discipline-12388': { icon: 'inspection', label: '纪检举报' },
   'petition-online': { icon: 'message' }
 }
+const iconForChannel = (channel: Channel) => tiles[channel.id]?.icon || groupIcon[channel.group]
 const query = ref('')
 const category = ref<DirectoryTab>('all')
 const searchReset = ref(0)
 const selected = ref<Channel>()
 const detailOpen = ref(false)
 const detailTrigger = ref('')
-const directoryOrder = ref(readDirectoryOrder())
+const directoryOrder = ref(defaultDirectoryOrder())
 const orderDraft = ref<string[]>([])
 const orderOpen = ref(false)
 const orderAnnouncement = ref('')
 const orderRoot = ref<ElementTarget>()
 const orderSelected = ref(-1)
-const usage = ref(readUsage())
+const usage = ref(emptyUsage())
+const favoriteStore = useFavoriteInstitutions()
+const { favorites } = favoriteStore
+const favoriteIds = computed(() => favorites.value.map(item => item.id))
+function toggleFavorite(place: NearbyPlace) {
+  uni.showToast({ title: favoriteStore.toggle(place), icon: 'none' })
+}
+function loadLocalHistory() {
+  directoryOrder.value = readDirectoryOrder()
+  usage.value = readUsage()
+  favoriteStore.load()
+}
+// #ifndef APP-HARMONY
+loadLocalHistory()
+// #endif
 const homeView = ref<'services' | 'saved'>('services')
+const harmonyPrivacyReady = ref(true)
+// #ifdef APP-HARMONY
+harmonyPrivacyReady.value = false
+const privacyStatus = ref('checking')
+const privacyRequesting = ref(false)
+const confirmPrivacyWithdrawal = ref(false)
+function clearPrivacySession() {
+  withdrawNearby()
+  detailOpen.value = false
+  selected.value = undefined
+  orderOpen.value = false
+  usage.value = emptyUsage()
+  favoriteStore.clearSession()
+  directoryOrder.value = defaultDirectoryOrder()
+}
+function checkHostedPrivacy() {
+  privacyStatus.value = civicHostedPrivacyStatus()
+  if (privacyStatus.value === 'agreed' && !harmonyPrivacyReady.value) loadLocalHistory()
+  if (privacyStatus.value !== 'agreed' && harmonyPrivacyReady.value) clearPrivacySession()
+  harmonyPrivacyReady.value = privacyStatus.value === 'agreed'
+}
+onShow(checkHostedPrivacy)
+async function requestHostedPrivacy() {
+  if (privacyRequesting.value) return
+  privacyRequesting.value = true
+  try {
+    if (privacyStatus.value !== 'unavailable') await civicRequestHostedPrivacy()
+    checkHostedPrivacy()
+    if (privacyStatus.value === 'unavailable') uni.showToast({ title: '隐私声明暂不可用，请稍后重试', icon: 'none' })
+  }
+  finally { privacyRequesting.value = false }
+}
+async function openHostedPrivacy() {
+  const url = civicHostedPrivacyUrl()
+  if (url) await openOfficial(url)
+  else uni.showToast({ title: '隐私声明暂不可用，请稍后重试', icon: 'none' })
+}
+function withdrawHostedPrivacy() {
+  if (!civicWithdrawHostedPrivacy()) {
+    uni.showToast({ title: '未能撤回，请稍后重试', icon: 'none' })
+    return
+  }
+  clearPrivacySession()
+  privacyStatus.value = 'pending'
+  harmonyPrivacyReady.value = false
+}
+// #endif
 const homeNav = [
   { key: 'services', label: '服务', icon: 'home' },
   { key: 'saved', label: '常用', icon: 'heart' }
@@ -86,23 +157,125 @@ const officialAction: Record<string, string> = {
 const officialLabel = computed(() => selected.value ? officialAction[selected.value.id] || '打开官方入口' : '打开官方入口')
 const activeCategory = computed(() => selected.value ? lookupCategory(selected.value.id) : undefined)
 const nearbyHeading = computed(() => activeCategory.value ? directoryHeadings[activeCategory.value] : '')
+const nearbyChoiceKey = 'civic-guide:nearby-choice:v1'
+type NearbyChoice = 'unset' | 'device' | 'manual' | 'skipped'
+const nearbyChoice = ref<NearbyChoice>('unset')
+const nearbyAllowed = computed(() => nearbyChoice.value === 'device' || nearbyChoice.value === 'manual')
+const locationDialog = ref(false)
+const locationTriggerId = ref('civic-home-location')
+const locationPrivacyOpen = ref(false)
+let homeLocationInitialized = false
+const editingFromHome = ref(false)
+let showLocationAfterDetail = false
+let showPickerAfterLocation = false
 const {
   chosen, located, directory, locating, loading: nearbyLoading, connection, mayLocate, locationError, lookupError, editing,
   query: originQuery, searchStatus, originName, originAddress, positionText, suggestions,
-  facilityQuery, activeFacilityQuery, searchFacilities, loadMore, loadingMore, moreError, selectMapPoint,
-  clearLookup, refresh, locate, onEnter, startEdit, cancelEdit, findOrigins, selectPlace
-} = useCivicNearby(() => detailOpen.value ? activeCategory.value : undefined)
+  facilityQuery, searchPending, searchFacilities, loadMore, loadingMore, moreError, selectMapPoint,
+  clearLookup, refresh, locate, expireDevicePosition, onEnter, startEdit, cancelEdit, findOrigins, selectPlace
+} = useCivicNearby(() => detailOpen.value ? activeCategory.value : undefined, () => harmonyPrivacyReady.value && nearbyAllowed.value)
+watch(() => directory.value?.places, places => { if (places) favoriteStore.reconcile(places) })
+onShow(expireDevicePosition)
+// #ifdef H5
+const checkVisiblePosition = () => { if (!document.hidden) expireDevicePosition() }
+onMounted(() => document.addEventListener('visibilitychange', checkVisiblePosition))
+onUnmounted(() => document.removeEventListener('visibilitychange', checkVisiblePosition))
+// #endif
+const homeLocationAction = computed(() => mayLocate.value && locationTriggerId.value !== 'civic-saved-location' ? 'locate' : 'edit')
+const homeLocationLabel = computed(() => locating.value ? '正在定位' : locationError.value ? '定位未完成，重新定位或手动选点' : '设置附近服务位置')
+const remindLocation = computed(() => !locationDialog.value && !editing.value && !locating.value && (nearbyChoice.value === 'skipped' || Boolean(locationError.value)))
+function saveNearbyChoice(choice: NearbyChoice) {
+  nearbyChoice.value = choice
+  try { uni.setStorageSync(nearbyChoiceKey, choice) } catch { /* This session still works. */ }
+}
+function openHomeLocation(triggerId = 'civic-home-location') {
+  locationTriggerId.value = triggerId
+  locationDialog.value = true
+}
+function loadHomeLocationChoice() {
+  if (!harmonyPrivacyReady.value || !lookupEndpoint || homeLocationInitialized) return
+  homeLocationInitialized = true
+  try {
+    const saved = uni.getStorageSync(nearbyChoiceKey)
+    nearbyChoice.value = saved === 'allowed' ? 'manual' : saved === 'device' || saved === 'manual' || saved === 'skipped' ? saved : 'unset'
+  } catch { /* Treat unavailable storage as a first visit. */ }
+  if (!nearbyAllowed.value) openHomeLocation()
+  // #ifdef H5
+  else if (nearbyChoice.value === 'device' && typeof navigator !== 'undefined' && navigator.permissions) {
+    // Returning H5 users get a new position only if both choices are already granted.
+    void navigator.permissions.query({ name: 'geolocation' }).then(permission => {
+      if (permission.state === 'granted' && nearbyChoice.value === 'device' && !located.value && !editing.value) void locate()
+    }).catch(() => {})
+  }
+  // #endif
+}
+onMounted(loadHomeLocationChoice)
+watch(harmonyPrivacyReady, ready => { if (ready) loadHomeLocationChoice() })
+function useHomeLocation(action: 'locate' | 'edit') {
+  saveNearbyChoice(action === 'locate' ? 'device' : 'manual')
+  showPickerAfterLocation = action === 'edit'
+  locationDialog.value = false
+  if (action === 'locate') void locate()
+}
+function onHomeLocationClose() {
+  if (!showPickerAfterLocation) return
+  showPickerAfterLocation = false
+  editingFromHome.value = true
+  startEdit()
+}
+function skipHomeLocation() {
+  if (!nearbyAllowed.value) saveNearbyChoice('skipped')
+}
+function goToHomeLocation() {
+  showLocationAfterDetail = true
+  detailOpen.value = false
+}
+function onDetailLeave() {
+  if (!showLocationAfterDetail) return
+  showLocationAfterDetail = false
+  switchHomeView('services')
+  openHomeLocation()
+}
+function editDetailLocation() {
+  editingFromHome.value = false
+  startEdit()
+}
+function confirmManualLocation(point: Parameters<typeof selectMapPoint>[0]) {
+  if (!nearbyAllowed.value) return
+  saveNearbyChoice('manual')
+  selectMapPoint(point)
+}
+function confirmManualPlace(place: Parameters<typeof selectPlace>[0]) {
+  if (!nearbyAllowed.value) return
+  saveNearbyChoice('manual')
+  selectPlace(place)
+}
+function openSavedLocation() {
+  if (!nearbyAllowed.value) {
+    openHomeLocation('civic-saved-location')
+    return
+  }
+  locationTriggerId.value = 'civic-saved-location'
+  editingFromHome.value = true
+  startEdit()
+}
+function withdrawNearby() {
+  saveNearbyChoice('skipped')
+  locationPrivacyOpen.value = false
+  clearLookup()
+  chosen.value = undefined
+}
 const refreshingNearby = ref(false)
 async function refreshNearby() {
+  expireDevicePosition()
   if (refreshingNearby.value || !located.value || nearbyLoading.value || editing.value) return
   refreshingNearby.value = true
   try { await refresh() } finally { refreshingNearby.value = false }
 }
 const isMedical = computed(() => activeCategory.value === 'medical')
-const emergencyTypeLabels = { adult: '成人急诊', pediatric: '儿童急诊', general: '急诊' }
 const canObserveMedicalTail = computed(() => Boolean(detailOpen.value && nearbyHeading.value && !editing.value &&
   directory.value?.nextCursor && !nearbyLoading.value && !loadingMore.value && !lookupError.value && !moreError.value &&
-  facilityQuery.value.trim() === activeFacilityQuery.value))
+  !searchPending.value))
 // #ifdef H5
 const medicalTail = ref<HTMLElement | { $el?: HTMLElement }>()
 // Scrolltolower does not fire when a short list cannot scroll.
@@ -137,7 +310,7 @@ watch([canObserveMedicalTail, directory], async ([ready], _, onCleanup) => {
 const identifying = computed(() => connection.value === 'checking' || locating.value || (nearbyLoading.value && !originName.value))
 
 watch(detailOpen, open => {
-  if (!open) clearLookup()
+  if (!open) clearLookup(true)
 }, { flush: 'sync' })
 
 function copyPosition() {
@@ -205,7 +378,6 @@ function reset() {
 }
 
 function openDetail(item: Channel, trigger = 'channel-' + item.id) {
-  clearLookup()
   detailTrigger.value = trigger
   selected.value = item
   usage.value = recordView(usage.value, item)
@@ -219,13 +391,7 @@ function clearUsage() {
 }
 
 function callNumber(number?: string) {
-  if (!number) return
-  // #ifdef H5
-  window.location.href = 'tel:' + number
-  // #endif
-  // #ifndef H5
-  uni.makePhoneCall({ phoneNumber: number })
-  // #endif
+  if (number) void dialOrOfferCopy(number)
 }
 
 function copyText(value?: string, successLabel = '链接已复制') {
@@ -239,17 +405,22 @@ function copyText(value?: string, successLabel = '链接已复制') {
 </script>
 
 <template>
-  <MobileWorkspace container-class="mobile-page mobile-directory" scroll-body-id="civic-scroll">
+  <MobileWorkspace v-if="harmonyPrivacyReady" container-class="mobile-page mobile-directory" scroll-body-id="civic-scroll">
     <view v-if="homeView === 'services'" class="civic-frame">
       <view id="civic-view-top-services" class="civic-view-top" aria-hidden="true" />
-      <view class="civic-search-row">
-        <view class="civic-search-field">
-          <MobileSearch
-            v-model="query" :key="searchReset" name="channel-search" label="搜索公共服务"
-            placeholder="搜号码或关键词" action-label="" live
-          />
-        </view>
-      </view>
+      <MobileSearch
+        v-model="query" :key="searchReset" class="civic-home-search" name="channel-search" label="搜索公共服务"
+        placeholder="搜号码或关键词" action-label="" live
+      >
+        <template #trailing>
+          <MobileAction v-if="lookupEndpoint && !located" id="civic-home-location" class="civic-home-location" variant="link"
+            :aria-label="homeLocationLabel" :aria-busy="locating" :disabled="locating" @click="openHomeLocation()">
+            <view class="civic-location-symbol" :class="{ 'civic-location-pulse': remindLocation }" aria-hidden="true">
+              <MobileIcon name="location" size="23px" />
+            </view>
+          </MobileAction>
+        </template>
+      </MobileSearch>
       <view class="civic-category" role="group" aria-label="服务分类">
         <MobileAction v-for="tab in directoryTabs" :key="tab.value" class="civic-category-tab"
           :class="{ 'civic-category-tab--active': category === tab.value }"
@@ -282,39 +453,31 @@ function copyText(value?: string, successLabel = '链接已复制') {
       </MobileEmptyState>
     </view>
 
-    <view v-else class="civic-frame civic-saved">
-      <view id="civic-view-top-saved" class="civic-view-top" aria-hidden="true" />
-      <text class="civic-saved-title" role="heading" aria-level="1">常用</text>
-      <MobileAction id="civic-order" class="mobile-directory-row civic-saved-order" wrap aria-label="自定义排序" @click="openOrder">
-        <view class="mobile-directory-row__icon civic-saved-order-icon"><MobileIcon name="settings" size="20px" /></view>
-        <view class="civic-saved-order-label">
-          <text class="mobile-directory-row__title">首页排序</text>
-          <text class="civic-saved-meta">长按图标调整位置</text>
-        </view>
-        <MobileIcon class="mobile-directory-row__end" name="chevron" size="15px" tone="muted" />
-      </MobileAction>
-
-      <view class="civic-saved-history-head">
-        <text class="civic-saved-heading" role="heading" aria-level="2">最近浏览</text>
-        <MobileAction v-if="recent.length" id="civic-clear-history" class="civic-history-clear" variant="link"
-          aria-label="清空浏览记录" @click="confirmClear = true">清空记录</MobileAction>
-      </view>
-      <view v-if="recent.length" class="mobile-directory-history">
-        <MobileAction v-for="item in recent" :id="'recent-' + item.id" :key="item.id" class="mobile-directory-row" wrap
-          :aria-label="'再次查看' + item.name" @click="openDetail(item, 'recent-' + item.id)">
-          <view class="mobile-directory-row__icon" :class="'civic-tile-icon--' + item.group">
-            <MobileIcon :name="tiles[item.id]?.icon || groupIcon[item.group]" size="19px" />
-          </view>
-          <text class="mobile-directory-row__title">{{ item.name }}</text>
-          <text class="mobile-directory-row__meta civic-history-number">{{ item.phone || '官网' }}</text>
-          <MobileIcon class="mobile-directory-row__end" name="chevron" size="15px" tone="muted" />
+    <CivicSavedView v-else :recent="recent" :has-location-lookup="Boolean(lookupEndpoint)" :located="Boolean(located)"
+      :icon-for="iconForChannel" @open-channel="openDetail" @clear="confirmClear = true" @order="openOrder"
+      @location="openSavedLocation" @location-privacy="locationPrivacyOpen = true">
+      <template #favorites>
+        <CivicFavoriteInstitutions :items="favorites" @dial="callNumber" @remove="favoriteStore.remove" @confirm-number="favoriteStore.confirmNumber" />
+      </template>
+      <!-- #ifdef APP-HARMONY -->
+      <template #hosted-privacy>
+        <MobileAction class="mobile-directory-row civic-privacy-setting" wrap @click="openHostedPrivacy">
+          <text class="mobile-directory-row__title">查看隐私政策</text>
+          <MobileIcon class="mobile-directory-row__end" name="chevron" size="15px" />
         </MobileAction>
-      </view>
-      <MobileEmptyState v-else icon="time" title="还没有浏览记录" description="从服务页打开的渠道会出现在这里。" />
-    </view>
+        <MobileAction class="mobile-directory-row civic-privacy-setting" wrap @click="confirmPrivacyWithdrawal = true">
+          <text class="mobile-directory-row__title">撤回隐私政策同意</text>
+          <MobileIcon class="mobile-directory-row__end" name="chevron" size="15px" />
+        </MobileAction>
+      </template>
+      <!-- #endif -->
+    </CivicSavedView>
 
     <template #overlay>
       <MobileBottomNav :active="homeView" :items="homeNav" in-place @navigate="switchHomeView" />
+      <CivicLocationDialogs v-model:location="locationDialog" v-model:privacy="locationPrivacyOpen"
+        :allowed="nearbyAllowed" :action="homeLocationAction" :location-error="locationError"
+        @skip="skipHomeLocation" @use="useHomeLocation" @after-close="onHomeLocationClose" @withdraw="withdrawNearby" />
       <MobileBottomSheet v-model="orderOpen" title="首页排序" close-label="完成排序" trigger-id="civic-order" body-id="civic-order-scroll">
         <template #toolbar>
           <view class="civic-order-intro">
@@ -343,9 +506,9 @@ function copyText(value?: string, successLabel = '链接已复制') {
       </MobileBottomSheet>
       <MobileBottomSheet
         v-model="detailOpen" :title="selected?.name || '渠道详情'" close-label="关闭详情"
-        :trigger-id="detailTrigger" :tall="Boolean(nearbyHeading)" :body-id="nearbyHeading ? 'civic-medical-viewport' : undefined"
+        :trigger-id="detailTrigger" :tall="Boolean(nearbyHeading && located && !editing)" :body-id="nearbyHeading ? 'civic-medical-viewport' : undefined"
         :refreshable="Boolean(located && !editing && !locating)" :refreshing="refreshingNearby"
-        @after-enter="onEnter" @refresh="refreshNearby" @reach-bottom="!lookupError && loadMore()"
+        @after-enter="onEnter" @after-leave="onDetailLeave" @refresh="refreshNearby" @reach-bottom="!lookupError && loadMore()"
       >
         <template v-if="selected?.group === 'emergency' && selected.phone" #toolbar>
           <view class="civic-urgent">
@@ -390,11 +553,11 @@ function copyText(value?: string, successLabel = '链接已复制') {
             <view class="civic-position-row">
               <MobileIcon class="civic-position-pin" name="location" size="20px" />
               <view class="civic-position-info" aria-live="polite">
-                <text class="civic-position-caption">{{ chosen ? '选定位置' : directory?.landmark?.relation === 'nearby' ? '当前位置附近的地标' : '当前位置' }}</text>
+                <text v-if="located" class="civic-position-caption">{{ chosen ? '选定位置' : directory?.landmark?.relation === 'nearby' ? '当前位置附近的地标' : '当前位置' }}</text>
                 <text v-if="originName" class="civic-position-address">{{ originName }}</text>
                 <MobileSkeleton v-else-if="identifying" class="civic-position-skeleton" label="正在识别位置" row="text" bare />
                 <text v-else class="civic-position-address">
-                  {{ connection === 'off' ? (lookupEndpoint ? '暂时无法连接地图' : '附近查询暂未开放') : located ? '无法识别地点名称' : '还未获取位置' }}
+                  {{ connection === 'off' ? (lookupEndpoint ? '暂时无法连接地图' : '附近查询暂未开放') : connection === 'checking' ? '正在连接附近查询' : located ? '无法识别地点名称' : locationError || nearbyHeading }}
                 </text>
                 <text v-if="originAddress" class="civic-source-meta">{{ originAddress }}</text>
                 <text v-if="!chosen && directory?.landmark?.relation === 'nearby'" class="civic-source-meta">
@@ -402,89 +565,34 @@ function copyText(value?: string, successLabel = '链接已复制') {
                 </text>
               </view>
               <MobileAction v-if="connection === 'off' && lookupEndpoint" variant="link" class="civic-plain-action civic-origin-action" @click="onEnter">重试</MobileAction>
-              <view v-if="connection === 'ready'" class="civic-origin-actions">
+              <view v-if="connection === 'ready' && located" class="civic-origin-actions">
                 <MobileAction v-if="positionText && !editing" class="civic-plain-action civic-origin-action" variant="link" @click="copyPosition" aria-label="复制位置">复制</MobileAction>
-                <MobileAction v-if="!editing" id="civic-edit-position" class="civic-plain-action civic-origin-action" variant="link" @click="startEdit">
-                  {{ originName ? '编辑' : '手动选地点' }}
+                <MobileAction v-if="!editing" id="civic-edit-position" class="civic-plain-action civic-origin-action" variant="link" @click="editDetailLocation">
+                  更换地点
                 </MobileAction>
                 <MobileAction v-else class="civic-plain-action civic-origin-action" variant="link" @click="cancelEdit">取消</MobileAction>
               </view>
             </view>
-            <view v-if="!editing && connection === 'ready' && (chosen || !originName || locationError)" class="civic-position-actions">
-              <MobileAction v-if="mayLocate && (chosen || !originName) && !locating && !nearbyLoading"
-                class="civic-plain-action civic-locate" variant="link" @click="locate">
-                {{ locationError ? '重新定位' : '使用当前位置' }}
-              </MobileAction>
-              <text v-if="locationError" class="civic-source-meta" aria-live="polite">{{ locationError }}</text>
-              <text v-else-if="!originName && !locating && !nearbyLoading && !located && mayLocate" class="civic-source-meta">授权后向地图服务查询本次位置，不保存。</text>
-            </view>
+            <MobileAction v-if="connection === 'ready' && !located && !locating && !editing"
+              class="civic-plain-action civic-origin-action" variant="link" @click="goToHomeLocation">去首页设置位置</MobileAction>
           </view>
-          <view v-if="nearbyHeading && !editing && connection === 'ready'" class="civic-detail-section civic-nearby">
+          <view v-if="nearbyHeading && !editing && connection === 'ready' && (located || locating)" class="civic-detail-section civic-nearby">
             <MobileSearch v-if="located" class="civic-facility-search" v-model="facilityQuery"
               name="civic-facility-search" :label="isMedical ? '搜索医院和急诊' : '搜索' + nearbyHeading"
               :placeholder="isMedical ? '搜医院或专科关键词' : '搜机构名称或地址'"
               :maxlength="45" live :debounce="500" action-label="" @search="searchFacilities" />
-            <view v-if="(locating || nearbyLoading) && !refreshingNearby" class="civic-loading" :class="{ 'civic-loading--medical': isMedical }">
-              <MobileSkeleton v-for="row in 3" :key="row" class="civic-place-skeleton"
-                :label="row === 1 ? '正在查询附近机构' : ''" row="text" bare />
-            </view>
-
-            <view v-if="lookupError" class="civic-contact">
-              <text class="civic-source-meta" aria-live="polite">{{ lookupError }}</text>
-              <MobileAction class="civic-plain-action" variant="link" @click="refresh()">重试</MobileAction>
-            </view>
-            <view v-if="directory && (!nearbyLoading || refreshingNearby) && (!lookupError || directory.places.length)" class="civic-places" aria-live="polite">
-              <text v-if="directory.partial" class="civic-source-meta">部分结果未返回，列表可能不完整。</text>
-              <MobileEmptyState v-if="!directory.places.length && !directory.partial && !directory.nextCursor && !loadingMore && !moreError && !lookupError"
-                class="civic-directory-empty" :icon="activeFacilityQuery ? 'search' : 'location'"
-                :title="activeFacilityQuery ? '未找到匹配机构' : '附近暂无公开联系电话的机构'"
-                :description="activeFacilityQuery ? (isMedical ? '试试完整院名，或加上城市名。' : '试试完整机构名称，或换个位置。') : '可更换位置后再查。'" />
-              <text v-if="directory.nameLookup" class="civic-source-meta civic-name-lookup">按院名找到 · 不限附近范围</text>
-              <view v-for="place in directory.places" :key="place.id" class="civic-place">
-                <view class="civic-place-head">
-                  <text class="civic-place-name">{{ place.name }}</text>
-                  <text class="civic-distance">{{ displayDistance(place.distanceM) }}</text>
-                </view>
-                <view v-if="place.tags?.length || place.emergencyType" class="civic-place-tags">
-                  <text v-if="place.emergencyType && emergencyTypeLabels[place.emergencyType]" class="civic-place-tag civic-place-tag--grade">{{ emergencyTypeLabels[place.emergencyType] }}</text>
-                  <text v-for="tag in place.tags" :key="tag.kind + tag.label" class="civic-place-tag"
-                    :class="{ 'civic-place-tag--grade': tag.kind === 'grade', 'civic-place-tag--type': tag.kind === 'type' }">{{ tag.label }}</text>
-                </view>
-                <text v-if="place.address" class="civic-source-meta">{{ place.address }}</text>
-                <view v-if="place.phone" class="civic-contact-evidence">
-                  <MobileAction class="civic-institution-call" variant="link"
-                    :aria-label="'拨打 ' + place.name + ' ' + place.phone + (place.phonePurpose ? '，' + place.phonePurpose : '')"
-                    @click="callNumber(place.phone)">
-                    <MobileIcon name="phone" size="16px" />
-                    <text>{{ place.phone }}</text>
-                  </MobileAction>
-                  <text v-if="place.phonePurpose || selected.group === 'emergency'" class="civic-source-meta civic-phone-purpose">
-                    {{ place.phonePurpose || '机构电话' }}
-                  </text>
-                  <!-- #ifdef H5 -->
-                  <a v-if="place.phoneSourceUrl" class="civic-source-meta civic-contact-evidence-link" :href="place.phoneSourceUrl" target="_blank" rel="noopener noreferrer" :aria-label="place.name + '的官方电话来源' + (place.phonePublishedOn ? '，公布于 ' + place.phonePublishedOn : '')">官方来源</a>
-                  <!-- #endif -->
-                  <!-- #ifndef H5 -->
-                  <MobileAction v-if="place.phoneSourceUrl" class="civic-contact-source-copy" variant="link"
-                    :aria-label="'复制' + place.name + '的官方电话来源'" @click="copyText(place.phoneSourceUrl, '来源链接已复制')">复制来源</MobileAction>
-                  <!-- #endif -->
-                </view>
-              </view>
-              <view class="civic-more">
-                <MobileLoadingStatus v-if="loadingMore" class="civic-inline-loading" :label="isMedical ? '正在加载更多医院' : '正在加载更多机构'" block />
-                <text v-else-if="moreError" class="civic-source-meta" aria-live="polite">{{ moreError }}</text>
-                <MobileAction v-if="!loadingMore && moreError" class="civic-plain-action" variant="link" @click="loadMore(true)">重试加载</MobileAction>
-                <!-- #ifdef MP-WEIXIN -->
-                <MobileAction v-if="directory.nextCursor && !loadingMore && !moreError" class="civic-plain-action" variant="link" @click="loadMore()">继续加载</MobileAction>
-                <!-- #endif -->
-                <!-- #ifdef H5 -->
-                <view v-if="directory.nextCursor" ref="medicalTail" class="civic-medical-tail" aria-hidden="true" />
-                <!-- #endif -->
-                <!-- #ifdef APP && VUE3-VAPOR -->
-                <view v-if="directory.nextCursor" id="civic-medical-tail" class="civic-medical-tail" aria-hidden="true" />
-                <!-- #endif -->
-              </view>
-            </view>
+            <CivicNearbyList :heading="nearbyHeading" :directory="directory" :medical="isMedical"
+              :emergency="selected.group === 'emergency'" :searching="searchPending || (nearbyLoading && !refreshingNearby)"
+              :locating="locating" :search-query="facilityQuery" :error="lookupError" :loading-more="loadingMore"
+              :more-error="moreError" :favorite-ids="favoriteIds" @dial="callNumber" @favorite="toggleFavorite"
+              @retry="refresh()" @load-more="loadMore" @copy-source="copyText($event, '来源链接已复制')">
+              <!-- #ifdef H5 -->
+              <view v-if="directory?.nextCursor" ref="medicalTail" class="civic-medical-tail" aria-hidden="true" />
+              <!-- #endif -->
+              <!-- #ifdef APP && VUE3-VAPOR -->
+              <view v-if="directory?.nextCursor" id="civic-medical-tail" class="civic-medical-tail" aria-hidden="true" />
+              <!-- #endif -->
+            </CivicNearbyList>
           </view>
           <view v-else-if="activeCategory && !nearbyHeading && lookupError" class="civic-contact">
             <text class="civic-source-meta" aria-live="polite">{{ lookupError }}</text>
@@ -511,14 +619,32 @@ function copyText(value?: string, successLabel = '链接已复制') {
       <CivicLocationPicker v-if="editing" v-model:query="originQuery" :point="located"
         :places="suggestions"
         :search-status="searchStatus" :searching="searchStatus === '正在搜索地点…'"
-        trigger-id="civic-edit-position" @search="findOrigins" @select="selectPlace" @pick="selectMapPoint" @close="cancelEdit" />
+        :trigger-id="editingFromHome ? locationTriggerId : 'civic-edit-position'" @search="findOrigins" @select="confirmManualPlace" @pick="confirmManualLocation" @close="cancelEdit" />
       <MobileConfirmDialog v-model="confirmClear" title="清空浏览记录？"
         message="只清空本设备上的浏览历史，不影响首页排序。" confirm-text="清空" @confirm="clearUsage" />
+      <!-- #ifdef APP-HARMONY -->
+      <MobileConfirmDialog v-model="confirmPrivacyWithdrawal" title="撤回隐私政策同意？"
+        message="撤回后将停止使用应用服务。重新打开应用时，可再次阅读并选择是否同意。已发送的信息不能通过撤回操作收回。"
+        cancel-text="取消" confirm-text="确认撤回" @confirm="withdrawHostedPrivacy" />
+      <!-- #endif -->
     </template>
   </MobileWorkspace>
+  <!-- #ifdef APP-HARMONY -->
+  <view v-else class="civic-privacy-wait">
+    <text class="civic-privacy-wait-title">隐私声明</text>
+    <text class="civic-privacy-wait-copy">{{ privacyStatus === 'checking' ? '正在检查隐私声明…' : privacyStatus === 'unavailable' ? '隐私声明暂不可用，请稍后重试。' : '请先阅读并同意隐私声明，再使用民生路标。' }}</text>
+    <button v-if="privacyStatus !== 'checking'" class="civic-privacy-wait-button" :disabled="privacyRequesting" @click="requestHostedPrivacy">{{ privacyRequesting ? '正在处理…' : privacyStatus === 'unavailable' ? '重试' : '查看并确认' }}</button>
+  </view>
+  <!-- #endif -->
 </template>
 
 <style>
+/* #ifdef APP-HARMONY */
+.civic-privacy-wait { display: flex; flex-direction: column; padding: 80px 24px 24px; gap: 16px; }
+.civic-privacy-wait-title { font-size: 20px; font-weight: 700; }
+.civic-privacy-wait-copy { font-size: 15px; line-height: 1.5; }
+.civic-privacy-wait-button { min-height: 44px; }
+/* #endif */
 .civic-frame {
   width: 100%; max-width: var(--mobile-workspace-max-width); box-sizing: border-box; align-self: center;
   padding: var(--mobile-directory-space-4) var(--mobile-workspace-inset, 16px) calc(var(--mobile-nav-height, 64px) + var(--mobile-directory-space-6));
@@ -526,20 +652,9 @@ function copyText(value?: string, successLabel = '链接已复制') {
   margin: 0 auto;
   /* #endif */
 }
-.civic-search-row { display: flex; flex-direction: row; align-items: center; }
-.civic-search-field { flex: 1; min-width: 0; }
 .civic-view-top { height: 1px; flex-shrink: 0; }
 .civic-saved { display: flex; flex-direction: column; }
-.civic-saved-title { color: var(--mobile-workspace-ink); font-size: var(--mobile-type-title, 24px); font-weight: 750; line-height: 1.3; margin-bottom: 12px; }
-.civic-saved-order.mobile-action { min-height: 62px; padding: 8px 4px; border-radius: 0; background-color: transparent; }
-.civic-saved-order-icon { color: var(--mobile-workspace-accent); }
-.civic-saved-order-label { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.civic-saved-meta { color: var(--mobile-workspace-muted); font-size: var(--mobile-type-caption, 13px); line-height: 1.45; }
-.civic-saved-history-head { display: flex; flex-direction: row; align-items: center; justify-content: space-between; margin-top: 18px; min-height: 44px; }
-.civic-saved-heading { color: var(--mobile-workspace-ink); font-size: var(--mobile-type-heading, 16px); font-weight: 750; }
-.civic-saved .mobile-directory-history { padding: 0; }
-.civic-history-number { text-align: right; }
-.civic-history-clear.mobile-action { min-height: 44px; padding: 0 4px; color: var(--mobile-workspace-muted); font-size: var(--mobile-type-caption, 13px); }
+.civic-privacy-setting { min-height: 44px; }
 .civic-order-intro { display: flex; flex-direction: column; padding: 0 2px; }
 .civic-order-caption { color: var(--mobile-workspace-muted); font-size: var(--mobile-type-caption, 13px); line-height: 1.45; }
 .civic-order-a11y { position: absolute; width: 1px; height: 1px; overflow: hidden; }
@@ -631,7 +746,6 @@ function copyText(value?: string, successLabel = '链接已复制') {
   color: var(--mobile-directory-on-danger); background-color: var(--mobile-directory-danger-fill); font-weight: 750;
 }
 .civic-places, .civic-place { display: flex; flex-direction: column; width: 100%; }
-.civic-place { padding: 10px 0 4px; margin-top: 8px; border-top: 1px solid var(--mobile-workspace-line); }
 .civic-detail { display: flex; flex-direction: column; padding: 0 var(--mobile-directory-space-4) var(--mobile-directory-space-3); }
 .civic-detail-section { display: flex; flex-direction: column; margin-top: var(--mobile-directory-space-3); }
 .civic-detail-label { color: var(--mobile-workspace-ink); font-size: var(--mobile-type-name, 14px); font-weight: 750; }
@@ -662,7 +776,7 @@ function copyText(value?: string, successLabel = '链接已复制') {
 .civic-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--mobile-workspace-accent); text-underline-offset: 3px; }
 .civic-link:focus-visible { outline: 2px solid var(--mobile-workspace-focus); outline-offset: 2px; }
 @media (min-width: 660px) {
-  .civic-search-row { --mobile-workspace-action-height: 48px; --mobile-type-input: 16px; }
+  .civic-home-search { --mobile-workspace-action-height: 48px; --mobile-type-input: 16px; }
   .civic-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); row-gap: 12px; }
 }
 /* #endif */
@@ -671,54 +785,28 @@ function copyText(value?: string, successLabel = '链接已复制') {
 .civic-origin-actions { display: flex; flex-direction: row; flex-shrink: 0; gap: 2px; }
 .civic-origin-action.mobile-action { min-width: 44px; padding: 0 4px; }
 .civic-position-caption { color: var(--mobile-workspace-muted); font-size: var(--mobile-type-caption, 13px); line-height: 1.4; }
-.civic-position-actions { align-items: center; gap: 4px 12px; padding-left: 28px; }
-.civic-locate.mobile-action { background: var(--mobile-directory-subtle); padding: 0 10px; border-radius: 8px; }
-.civic-plain-action.mobile-action, .civic-institution-call.mobile-action {
+.civic-home-location.mobile-action {
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 44px; height: 44px; margin: 0; padding: 0;
+  color: var(--mobile-workspace-accent); background-color: transparent;
+}
+.civic-location-symbol { display: flex; align-items: center; justify-content: center; }
+.civic-location-pulse { animation: civic-location-pulse 1.8s ease-in-out infinite alternate; }
+@keyframes civic-location-pulse {
+  from { opacity: .32; }
+  to { opacity: 1; }
+}
+/* #ifdef H5 */
+@media (prefers-reduced-motion: reduce) { .civic-location-pulse { animation: none; } }
+/* #endif */
+.civic-plain-action.mobile-action {
   min-height: 44px; color: var(--mobile-workspace-accent); font-weight: 650;
 }
 .civic-nearby { border-top: 1px solid var(--mobile-workspace-line); padding-top: 4px; margin-top: 2px; }
 .civic-medical-tail { width: 100%; height: 1px; flex-shrink: 0; }
-.civic-place-head {
-  display: flex; flex-direction: row; justify-content: space-between; align-items: flex-start; width: 100%; gap: var(--mobile-directory-space-2);
-}
-.civic-place-name { flex: 1; min-width: 0; font-size: var(--mobile-type-action, 15px); line-height: 1.4; font-weight: 700; color: var(--mobile-workspace-ink); }
-.civic-distance { flex-shrink: 0; font-size: var(--mobile-type-label, 13px); line-height: 1.6; color: var(--mobile-workspace-muted); }
-.civic-institution-call.mobile-action {
-  align-self: flex-start; display: flex; flex-direction: row; align-items: center; gap: 6px; padding: 0 2px;
-}
 /* #ifdef H5 */
-.civic-position-address, .civic-place-name, .civic-place .civic-source-meta { overflow-wrap: anywhere; }
-.civic-distance { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.civic-position-address { overflow-wrap: anywhere; }
 /* #endif */
-
 .civic-facility-search { width: 100%; margin: var(--mobile-directory-space-2) 0 var(--mobile-directory-space-1); }
-.civic-inline-loading { --mobile-loading-size: 16px; --mobile-loading-gap: 8px; }
 .civic-position-skeleton { --mobile-skeleton-title-width: 62%; --mobile-skeleton-short-width: 44%; }
-.civic-place-skeleton {
-  display: flex; flex-direction: column; width: 100%; box-sizing: border-box; min-height: 82px;
-  justify-content: center; padding: var(--mobile-directory-space-3) 0;
-  border-bottom: 1px solid var(--mobile-workspace-line);
-  --mobile-skeleton-title-width: 70%; --mobile-skeleton-short-width: 45%;
-}
-.civic-contact-evidence { display: flex; flex-direction: row; align-items: center; flex-wrap: wrap; }
-.civic-phone-purpose { margin-left: 6px; }
-.civic-contact-source-copy.mobile-action { min-height: 44px; padding: 0 4px; color: var(--mobile-workspace-accent); font-size: var(--mobile-type-caption, 13px); }
-/* #ifdef H5 */
-.civic-contact-evidence-link { min-height: 44px; display: inline-flex; align-items: center; color: var(--mobile-workspace-accent); margin-left: 8px; }
-/* #endif */
-.civic-place-tags { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--mobile-directory-space-1); margin-top: var(--mobile-directory-space-1); }
-.civic-place-tag {
-  padding: 2px var(--mobile-directory-space-2);
-  border-radius: 6px;
-  color: var(--mobile-workspace-muted);
-  background-color: var(--mobile-directory-subtle);
-  font-size: var(--mobile-type-caption, 12px);
-}
-.civic-place-tag--type { background-color: transparent; box-shadow: inset 0 0 0 1px var(--mobile-workspace-line); }
-.civic-place-tag--grade { color: var(--mobile-directory-success); font-weight: 700; }
-.civic-directory-empty { width: 100%; box-sizing: border-box; }
-.civic-name-lookup { width: 100%; padding: 8px 0 4px; }
-.civic-more { display: flex; flex-direction: column; align-items: center; padding-top: var(--mobile-directory-space-2); }
-.civic-loading { width: 100%; }
-.civic-loading--medical { min-height: 246px; }
 </style>

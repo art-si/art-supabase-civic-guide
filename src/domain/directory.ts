@@ -21,7 +21,8 @@ export function searchDirectory(
   labelFor: (item: Channel) => string | undefined,
   data: readonly Channel[] = channels
 ) {
-  const terms = normalize(query).split(/[\s,，、]+/).filter(Boolean)
+  const input = normalize(query)
+  const terms = input.split(/[\s,，、]+/).filter(Boolean)
   const visible = data.filter(item => category === 'all' || item.group === category)
   if (!terms.length) return visible
 
@@ -32,10 +33,18 @@ export function searchDirectory(
   )
   if (terms.length === 1 && numberTerm(terms[0])) {
     const digits = terms[0]
+    // Only exact emergency hotline numbers bypass the tab. Prefixes and ordinary numbers stay scoped.
+    const urgent = data.filter(item => item.group === 'emergency' && item.phone === input)
+    if (urgent.length) return urgent
     const exact = visible.filter(item => numberFields(item).includes(digits))
     return exact.length ? exact : visible.filter(item => numberFields(item).some(n => n.startsWith(digits)))
   }
 
+  // Match short task aliases as a whole (火车票退费 is not a generic consumer refund).
+  // Longer editorial examples can also occur inside a user's question; never relax numeric constraints.
+  const task = input.replace(/[?？!！。]+$/g, '').replace(/^(?:请问[，,:：\s]*)?(?:我想要|我想|我要)?/, '')
+    .replace(/(?:该怎么办|怎么办|找谁|怎么处理|打什么电话)[呢啊]?$/, '').trim()
+  const allowTask = !terms.some(numberTerm)
   const direct: Channel[] = []
   const detail: Channel[] = []
   for (const item of visible) {
@@ -45,7 +54,8 @@ export function searchDirectory(
     const matches = (term: string, includeNotes: boolean) => numberTerm(term)
       ? numberFields(item).includes(term)
       : titles.includes(term) || (includeNotes && notes.includes(term))
-    if (terms.every(term => matches(term, false))) direct.push(item)
+    const matchesTask = allowTask && (item.keywords.includes(task) || item.taskPhrases?.some(phrase => task === phrase || (phrase.length >= 4 && task.includes(phrase))))
+    if (matchesTask || terms.every(term => matches(term, false))) direct.push(item)
     else if (terms.every(term => matches(term, true))) detail.push(item)
   }
   return direct.concat(detail)

@@ -1,0 +1,46 @@
+import { privacyManager } from '@kit.AppGalleryKit'
+
+// Huawei hosts the first-run notice; failure or a missing policy is not consent.
+export function civicHostedPrivacyStatus(): string {
+  try {
+    const results = privacyManager.getAppPrivacyResult()
+    let privacyAgreed = false
+    for (const item of results) {
+      if (item.result != privacyManager.AppPrivacyResultType.FULL_MODE_AGREED) return 'pending'
+      if (item.type == privacyManager.AppPrivacyType.PRIVACY_AGREEMENT) privacyAgreed = true
+    }
+    return privacyAgreed ? 'agreed' : 'pending'
+  } catch (_error) {
+    return 'unavailable'
+  }
+}
+
+export function civicHostedPrivacyUrl(): string {
+  try {
+    const links = privacyManager.getAppPrivacyMgmtInfo().privacyInfo
+    for (const item of links) {
+      if (item.type == privacyManager.AppPrivacyLinkType.PRIVACY_STATEMENT_LINK && /^https:\/\//i.test(item.url)) return item.url
+    }
+  } catch (_error) { /* Unavailable until the hosted policy is configured. */ }
+  return ''
+}
+
+export function civicWithdrawHostedPrivacy(): boolean {
+  try {
+    privacyManager.disableService()
+    return true
+  } catch (_error) {
+    return false
+  }
+}
+
+export async function civicRequestHostedPrivacy(): Promise<boolean> {
+  try {
+    const context = UTSHarmony.getUIAbilityContext()
+    if (context == null) return false
+    await privacyManager.requestAppPrivacyConsent(context)
+    return civicHostedPrivacyStatus() == 'agreed'
+  } catch (_error) {
+    return false
+  }
+}

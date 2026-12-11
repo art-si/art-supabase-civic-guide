@@ -22,6 +22,7 @@ function localDevEndpoint() {
 }
 const localEndpoint = localDevEndpoint()
 export const lookupEndpoint = String(import.meta.env.VITE_CIVIC_NEARBY_ENDPOINT || '').trim() || localEndpoint
+const lookupPublicKey = String(import.meta.env.VITE_CIVIC_NEARBY_PUBLIC_KEY || '').trim()
 
 export function devLookupReady(): Promise<boolean> {
   if (!localEndpoint || lookupEndpoint !== localEndpoint) return Promise.resolve(true)
@@ -77,16 +78,21 @@ function requestLookup(data: Record<string, unknown>) {
       reject(new Error('位置服务尚未配置。')); return
     }
     uni.request({
-      url: lookupEndpoint, method: 'POST', timeout: 9000, header: { 'content-type': 'application/json' }, data,
+      url: lookupEndpoint, method: 'POST', timeout: 9000,
+      header: { 'content-type': 'application/json', ...(lookupPublicKey && lookupEndpoint !== localEndpoint
+        ? { apikey: lookupPublicKey, authorization: 'Bearer ' + lookupPublicKey } : {}) }, data,
       success(result) {
         if (result.statusCode === 200 && result.data) { resolve(result.data); return }
-        const body = result.data as { code?: string } | undefined
+        const body = result.data as { code?: string; window?: 'minute' | 'day'; retryAfter?: number } | undefined
         if (result.statusCode === 503 && body?.code === 'NOT_CONFIGURED') {
           reject(new Error('地图数据未接通，暂时无法查询。')); return
         }
         if (result.statusCode === 429) {
           const wait = Object.entries(result.header || {}).find(([key]) => key.toLowerCase() === 'retry-after')?.[1]
-          const seconds = Number(wait)
+          const seconds = Number(body?.retryAfter ?? wait)
+          if (body?.window === 'day') {
+            reject(new Error('今天的附近查询额度已用完（北京时间每天 8:00 恢复）。热线仍可使用。')); return
+          }
           reject(new Error(Number.isInteger(seconds) && seconds > 0 && seconds <= 120
             ? '查询较多，请在约 ' + seconds + ' 秒后重试。' : '查询较多，请稍后再试。'))
           return

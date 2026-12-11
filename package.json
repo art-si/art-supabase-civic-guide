@@ -19,6 +19,6 @@
     "build:x:app-harmony": "mobile-pro x build app-harmony"
   },
   "dependencies": {
-    "supabase-mobile-pro": "https://gitee.com/art-si/supabase-mobile-pro/repository/archive/2b63676c5a5ca431d88da1d24cf3f7465ea5031c.tar.gz"
+    "supabase-mobile-pro": "https://gitee.com/art-si/supabase-mobile-pro/repository/archive/4c1294817844c77eea4b8bb89af170180dd7993e.tar.gz"
   }
 }

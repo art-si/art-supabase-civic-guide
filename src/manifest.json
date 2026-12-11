@@ -1,5 +1,7 @@
 {
   "name": "民生路标",
+  "appid": "__UNI__187C06D",
+  "uniStatistics": { "enable": false },
   "versionName": "0.1.0",
   "versionCode": "1",
   "transformPx": false,

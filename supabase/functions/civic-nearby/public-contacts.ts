@@ -30,7 +30,7 @@ const contacts: readonly PublicContact[] = [
   { id: 'wuhan-hanyang-fire-brigade', category: 'fire', name: '武汉市汉阳区消防救援大队',
     aliases: ['汉阳区消防救援大队','武汉市汉阳区消防救援大队武汉市汉阳区消防救援局'],
     street: '百灵路特3号', streetVariant: /百灵路3号/, address: '湖北省武汉市汉阳区琴断口街百灵路特3号', phone: '02784842686',
-    purpose: '大队电话 · 非报警', sourceUrl: 'https://www.hanyang.gov.cn/tszt/yfxz/xzzfgs/sqgs/202512/t20251215_2695123.shtml',
+    purpose: '举报投诉 · 非报警', sourceUrl: 'https://www.hanyang.gov.cn/tszt/yfxz/xzzfgs/sqgs/202512/t20251215_2695123.shtml',
     region: [113.0, 115.7, 29.3, 31.7] },
   { id: 'wuhan-hanyang-police-bureau', category: 'police', name: '武汉市公安局汉阳区分局',
     aliases: ['武汉市公安局汉阳分局','市公安局汉阳分局','汉阳区公安分局','武汉市公安局汉阳区分局机关'],
@@ -50,7 +50,7 @@ const contacts: readonly PublicContact[] = [
   { id: 'wuhan-economic-development-government-center', category: 'government', name: '武汉经开区政务服务中心',
     aliases: ['武汉经济技术开发区政务服务中心','武汉经济技术开发区汉南区政务服务中心','武汉经开区汉南区政务服务中心'],
     street: '东风大道88号', address: '湖北省武汉市经济技术开发区东风大道88号', phone: '02763566636',
-    purpose: '政务服务联系电话', sourceUrl: 'https://www.whkfq.gov.cn/xxgk/dfhbmptlj/gwhqzfjg/xzspjpt/xxgkzn/202111/t20211117_1843206.html',
+    purpose: '政府信息公开查阅场所电话', sourceUrl: 'https://www.whkfq.gov.cn/xxgk/dfhbmptlj/gwhqzfjg/xzspjpt/xxgkzn/202111/t20211117_1843206.html',
     region: [113.0, 115.7, 29.3, 31.7] },
   ...fangxianCountyWindows
 ]

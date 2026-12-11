@@ -1,14 +1,16 @@
-import { computed, ref, watch } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 import type { LocationCoordinates } from '@mobile-core/location'
 import { accurateEnough, devLookupReady, lookupEndpoint, lookupNearby, searchOrigins, type NearbyCategory, type NearbyResult, type OriginSuggestion } from '@/domain/nearby-lookup'
 // #ifdef H5
 import { captureBrowserGcj02 } from '@mobile-core/location'
 // #endif
 // #ifdef APP
-import { captureNativeGcj02, nativeLocationPermission } from '@mobile-core/location'
+import { captureNativeGcj02 } from '@mobile-core/location'
 // #endif
 
-export function useCivicNearby(category: () => NearbyCategory | undefined) {
+const devicePositionMaxAgeMs = 5 * 60_000
+
+export function useCivicNearby(category: () => NearbyCategory | undefined, hasNearbyConsent: () => boolean) {
   const located = ref<LocationCoordinates>()
   const chosen = ref<OriginSuggestion>()
   const result = ref<NearbyResult>()
@@ -27,6 +29,7 @@ export function useCivicNearby(category: () => NearbyCategory | undefined) {
     const scope = category()
     return point && scope && resultKey.value === keyFor(point, scope, facilityQuery.value.trim()) ? result.value : undefined
   })
+  const searchPending = computed(() => facilityQuery.value.trim() !== activeFacilityQuery.value)
   const moreError = ref('')
   let directoryRevision = 0
   const mayLocate = ref(false)
@@ -40,7 +43,11 @@ export function useCivicNearby(category: () => NearbyCategory | undefined) {
   const suggestions = ref<OriginSuggestion[]>([])
   const searchStatus = ref('')
   let revision = 0
+  let locationRevision = 0
   let editRevision = 0
+  let devicePositionAt: number | undefined
+  let devicePositionTimer: ReturnType<typeof setTimeout> | undefined
+  onScopeDispose(() => clearTimeout(devicePositionTimer))
 
   const originName = computed(() => chosen.value?.name || result.value?.landmark?.name || result.value?.area || result.value?.address || '')
   const originAddress = computed(() => {
@@ -58,9 +65,16 @@ export function useCivicNearby(category: () => NearbyCategory | undefined) {
     searchStatus.value = ''
   }
 
-  function clearLookup() {
+  function clearLookup(keepLocation = false) {
     revision++
-    located.value = undefined
+    if (!keepLocation) {
+      locationRevision++
+      clearTimeout(devicePositionTimer)
+      devicePositionAt = undefined
+      located.value = undefined
+      locationError.value = ''
+      locating.value = false
+    }
     result.value = undefined
     resultKey.value = ''
     lookupError.value = ''
@@ -69,15 +83,13 @@ export function useCivicNearby(category: () => NearbyCategory | undefined) {
     activeFacilityQuery.value = ''
     directoryRevision++
     loadingMore.value = false
-    locationError.value = ''
-    locating.value = false
     loading.value = false
     cancelEdit()
   }
 
   async function refresh(point = located.value, force = false) {
     const scope = category()
-    if (!scope || !point || (loading.value && !force)) return
+    if (!hasNearbyConsent() || !scope || !point || (loading.value && !force)) return
     const started = revision
     const request = ++directoryRevision
     const term = activeFacilityQuery.value
@@ -118,7 +130,7 @@ export function useCivicNearby(category: () => NearbyCategory | undefined) {
     const start = current?.nextCursor
     const point = located.value
     const scope = category()
-    if (!scope || facilityQuery.value.trim() !== activeFacilityQuery.value || editing.value || !point || !current || !start || loading.value || loadingMore.value || (moreError.value && !retry)) return
+    if (!hasNearbyConsent() || !scope || facilityQuery.value.trim() !== activeFacilityQuery.value || editing.value || !point || !current || !start || loading.value || loadingMore.value || (moreError.value && !retry)) return
     const request = directoryRevision
     loadingMore.value = true
     moreError.value = ''
@@ -160,12 +172,21 @@ export function useCivicNearby(category: () => NearbyCategory | undefined) {
     }
   }
 
+  function expireDevicePosition() {
+    if (devicePositionAt === undefined || chosen.value || editing.value ||
+        Date.now() - devicePositionAt < devicePositionMaxAgeMs) return
+    clearLookup()
+    locationError.value = '当前位置已过期，请重新定位或手动选地点。'
+  }
+
+  watch(editing, open => { if (!open) expireDevicePosition() })
+
   async function locate() {
     // #ifndef MP-WEIXIN
-    if (!category() || locating.value || !lookupEndpoint) return
+    if (!hasNearbyConsent() || locating.value || !lookupEndpoint) return
     clearLookup()
     chosen.value = undefined
-    const request = revision
+    const request = locationRevision
     locating.value = true
     try {
       let point: LocationCoordinates
@@ -175,51 +196,35 @@ export function useCivicNearby(category: () => NearbyCategory | undefined) {
       // #ifdef APP
       point = await captureNativeGcj02({ requirePrecise: true })
       // #endif
-      if (request !== revision) return
+      if (request !== locationRevision) return
       if (!accurateEnough(point)) {
         locationError.value = '位置精度不足，请手动选地点。'
         return
       }
       located.value = point
+      devicePositionAt = Date.now()
+      devicePositionTimer = setTimeout(expireDevicePosition, devicePositionMaxAgeMs)
       void refresh(point)
     } catch (error) {
-      if (request === revision) locationError.value = error instanceof Error ? error.message : '无法定位，请手动选地点。'
+      if (request === locationRevision) locationError.value = error instanceof Error ? error.message : '无法定位，请手动选地点。'
     } finally {
-      if (request === revision) locating.value = false
+      if (request === locationRevision) locating.value = false
     }
     // #endif
   }
 
   async function onEnter() {
+    expireDevicePosition()
     if (!category() || !lookupEndpoint) return
     const request = revision
     const ready = await devLookupReady()
     if (request !== revision) return
     connection.value = ready ? 'ready' : 'off'
     if (!ready) return
-    if (chosen.value) {
-      located.value = chosen.value
-      void refresh(chosen.value)
-      return
-    }
-
-    // #ifdef H5
-    try {
-      const permission = await navigator.permissions?.query({ name: 'geolocation' })
-      if (request !== revision || editing.value) return
-      if (permission?.state === 'granted') {
-        void locate()
-      } else if (permission?.state === 'denied') {
-        locationError.value = '定位权限未开启，可以手动选地点。'
-      }
-    } catch { /* Explicit action remains available. */ }
-    // #endif
-    // #ifdef APP
-    if (nativeLocationPermission() === 'granted' && !editing.value) void locate()
-    // #endif
+    if (hasNearbyConsent() && located.value) void refresh()
   }
   function startEdit() {
-    if (!lookupEndpoint) return
+    if (!lookupEndpoint || !hasNearbyConsent()) return
     editing.value = true
     searchStatus.value = ''
   }
@@ -231,7 +236,7 @@ export function useCivicNearby(category: () => NearbyCategory | undefined) {
   }, { flush: 'sync' })
 
   async function findOrigins(text: string) {
-    if (!editing.value || text !== query.value.trim() || text.length < 2) return
+    if (!hasNearbyConsent() || !editing.value || text !== query.value.trim() || text.length < 2) return
     const request = ++editRevision
     searchStatus.value = '正在搜索地点…'
     try {
@@ -251,6 +256,7 @@ export function useCivicNearby(category: () => NearbyCategory | undefined) {
   }
 
   function selectPlace(place: OriginSuggestion) {
+    if (!hasNearbyConsent()) return
     clearLookup()
     chosen.value = place
     located.value = place
@@ -265,7 +271,7 @@ export function useCivicNearby(category: () => NearbyCategory | undefined) {
   return {
     chosen, located, directory, locating, loading, connection, mayLocate, locationError,
     lookupError: computed(() => facilityQuery.value.trim() === activeFacilityQuery.value ? lookupError.value : ''), editing, query, searchStatus,
-    originName, originAddress, positionText, suggestions, clearLookup, refresh, locate, onEnter, facilityQuery, activeFacilityQuery, searchFacilities, loadMore, loadingMore, moreError, selectMapPoint,
+    originName, originAddress, positionText, suggestions, clearLookup, refresh, locate, expireDevicePosition, onEnter, facilityQuery, activeFacilityQuery, searchPending, searchFacilities, loadMore, loadingMore, moreError, selectMapPoint,
     startEdit, cancelEdit, findOrigins, selectPlace
   }
 }

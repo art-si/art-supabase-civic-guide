@@ -1,0 +1,7 @@
+{
+  "id": "civic-harmony-privacy",
+  "displayName": "民生路标鸿蒙隐私托管",
+  "version": "1.0.0",
+  "description": "查询并管理民生路标的鸿蒙托管隐私声明",
+  "uni_modules": { "dependencies": [], "encrypt": [] }
+}

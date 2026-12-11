@@ -59,18 +59,28 @@ function validPoint(point?: LocationCoordinates): point is LocationCoordinates {
     && Math.abs(point.longitude) <= 180 && Math.abs(point.latitude) <= 90)
 }
 
+function clearSearchForSelection() {
+  if (!query.value) return
+  // Uni H5 may retain the old native input text when its model is reset programmatically.
+  query.value = ''
+  searchInputVersion.value++
+}
 function selectResult(id: string) {
   const place = props.places?.find(item => item.id === id)
   if (!validPoint(place) || !place || !visible.value) return
-  if (fallback.value) {
-    savedPlace = place
-    visible.value = false
-    return
-  }
+  // Selecting a search result creates a draft on every platform; only Confirm applies it.
   // #ifdef H5
   cancelPendingLocation()
-  choosePoint(place, place)
+  selectionVersion++
+  // #endif
+  draft.value = place
+  draftPlace.value = place
+  draftName.value = place.name
+  draftAddress.value = place.address !== place.name ? place.address : ''
+  resolving.value = false
   clearSearchForSelection()
+  // #ifdef H5
+  showPin(place)
   recenter(place)
   // #endif
   // #ifndef H5
@@ -78,7 +88,7 @@ function selectResult(id: string) {
   // #endif
 }
 function confirmPoint() {
-  if (!mapReady.value || !validPoint(draft.value) || !visible.value) return
+  if (!validPoint(draft.value) || !visible.value || query.value.trim()) return
   savedPlace = draftPlace.value
   saved = draft.value
   visible.value = false
@@ -108,12 +118,6 @@ const mapOptions = computed(() => ({
 }))
 const asPair = (point: LocationCoordinates): MapPoint => [point.longitude, point.latitude]
 const asFix = (point: MapLngLat): LocationCoordinates => ({ longitude: point.getLng(), latitude: point.getLat() })
-function clearSearchForSelection() {
-  if (!query.value) return
-  // Uni H5 may retain the old native input text when its model is reset programmatically.
-  query.value = ''
-  searchInputVersion.value++
-}
 function showPin(point: LocationCoordinates) {
   if (!map || !sdk) return
   if (pin) pin.setPosition(asPair(point))
@@ -122,17 +126,16 @@ function showPin(point: LocationCoordinates) {
     map.add(pin)
   }
 }
-function choosePoint(point: LocationCoordinates, place?: OriginSuggestion) {
+function choosePoint(point: LocationCoordinates) {
   if (!visible.value || !validPoint(point)) return
   const current = ++selectionVersion
   draft.value = point
-  draftPlace.value = place
-  draftName.value = place?.name || ''
-  draftAddress.value = place?.address && place.address !== place.name ? place.address : ''
+  draftPlace.value = undefined
+  draftName.value = ''
+  draftAddress.value = ''
   locateMessage.value = ''
   showPin(point)
-  resolving.value = !place
-  if (place) return
+  resolving.value = true
   void lookupNearby(point, 'location').then(result => {
     if (current !== selectionVersion || !visible.value) return
     draftName.value = result.landmark?.name || ''
@@ -249,19 +252,18 @@ watch(visible, () => { locationVersion++; selectionVersion++ }, { flush: 'sync' 
             <MobileIcon name="locate" size="22px" />
           </MobileAction>
         </template>
-        <template #selection>
-          <view v-if="mapReady && draft && !options.length" class="civic-picker-selection">
-            <view class="civic-picker-selection-copy" role="region" aria-label="已选地点名称和地址" :tabindex="draftAddress ? 0 : undefined">
-              <text class="civic-picker-selection-name">{{ draftName || (draftAddress ? '已选位置' : '地图选点') }}</text>
-              <MobileLoadingStatus v-if="resolving" label="正在识别地点" />
-              <text v-else-if="draftAddress" class="civic-picker-note">{{ draftAddress }}</text>
-            </view>
-            <MobileAction class="civic-picker-accept" aria-label="确认地图选点" @click="confirmPoint">确认选点</MobileAction>
-          </view>
-        </template>
       </MobileMap>
       <!-- #endif -->
-      <view v-if="fallback || searching || locating || searchStatus || locateMessage" class="civic-picker-status" aria-live="polite">
+      <view v-if="draft && !query.trim() && !options.length" class="civic-picker-selection"
+        :class="{ 'civic-picker-selection--fallback': fallback }">
+        <view class="civic-picker-selection-copy" role="region" aria-label="已选地点名称和地址" :tabindex="draftAddress ? 0 : undefined">
+          <text class="civic-picker-selection-name">{{ draftName || (draftAddress ? '已选位置' : '地图选点') }}</text>
+          <MobileLoadingStatus v-if="resolving" label="正在识别地点" />
+          <text v-else-if="draftAddress" class="civic-picker-note">{{ draftAddress }}</text>
+        </view>
+        <MobileAction class="civic-picker-accept" aria-label="确认选点" @click="confirmPoint">确认选点</MobileAction>
+      </view>
+      <view v-if="(fallback && !draft) || searching || locating || searchStatus || locateMessage" class="civic-picker-status" aria-live="polite">
         <MobileLoadingStatus v-if="searching || locating" :label="locating ? '正在定位' : '正在搜索地点'" />
         <text v-else-if="searchStatus || locateMessage" class="civic-picker-note" role="status">{{ searchStatus || locateMessage }}</text>
         <text v-else-if="fallback" class="civic-picker-note" role="status">
@@ -291,10 +293,12 @@ watch(visible, () => { locationVersion++; selectionVersion++ }, { flush: 'sync' 
 .civic-picker-map { --mobile-map-height: 100%; }
 .civic-picker-stage { --mobile-loading-size: 16px; --mobile-loading-gap: var(--mobile-directory-space-2); }
 .civic-picker-selection {
+  position: absolute; z-index: 100; left: var(--mobile-directory-space-3); right: 64px; bottom: var(--mobile-directory-space-3); max-width: 360px;
   display: flex; flex-direction: column; gap: var(--mobile-directory-space-2); padding: var(--mobile-directory-space-3);
   background: var(--mobile-workspace-surface); border: 1px solid var(--mobile-workspace-line);
   border-radius: var(--mobile-directory-radius-control); box-shadow: 0 3px 16px #0002;
 }
+.civic-picker-selection--fallback { top: 74px; bottom: auto; right: var(--mobile-directory-space-3); }
 .civic-picker-selection-copy { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .civic-picker-selection-name {
   color: var(--mobile-workspace-ink);
@@ -351,10 +355,10 @@ watch(visible, () => { locationVersion++; selectionVersion++ }, { flush: 'sync' 
 .civic-picker-search :deep(.mobile-search-group--compact-suggestions .mobile-search__suggestions) {
   max-height: min(288px, calc(var(--mobile-sheet-viewport-height, 100dvh) * 0.36));
 }
-.civic-picker-map :deep(.mobile-map__selection) {
+.civic-picker-selection:not(.civic-picker-selection--fallback) {
   left: max(var(--mobile-directory-space-3), env(safe-area-inset-left));
   right: calc(56px + max(var(--mobile-directory-space-3), env(safe-area-inset-right)));
-  max-width: 360px;
+  bottom: max(var(--mobile-directory-space-3), env(safe-area-inset-bottom));
 }
 .civic-picker-map :deep(.mobile-map__controls) {
   right: max(var(--mobile-directory-space-3), env(safe-area-inset-right));

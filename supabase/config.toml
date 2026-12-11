@@ -1,4 +1,4 @@
 project_id = "civic-guide-local"
 
 [functions.civic-nearby]
-verify_jwt = false
+verify_jwt = true

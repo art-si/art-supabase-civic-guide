@@ -12,6 +12,8 @@ export type Channel = {
   scope: string
   contactNotes?: string
   keywords: readonly string[]
+  /** Short, editorial examples of things a user may actually say. Not contact data. */
+  taskPhrases?: readonly string[]
   phone?: string
   url?: string
   onlineContacts?: readonly OnlineContact[]
@@ -70,6 +72,7 @@ export const channels: readonly Channel[] = [
     summary: '咨询就业、社会保险等人力资源和社会保障政策。',
     scope: '全国统一咨询号码，具体服务以当地人社部门为准',
     contactNotes: '遇到欠薪，可先向人社热线咨询用工地劳动保障监察机构的联系方式；拨打咨询电话不等于已提交投诉。',
+    taskPhrases: ['公司拖欠工资', '老板不发工资', '工资一直没发'],
     keywords: ['就业', '社保', '社保转移', '养老', '劳动', '人社', '欠薪', '拖欠工资', '工资拖欠', '不发工资', '讨薪'],
     sourceName: '人社部 · 中国人力资源市场网',
     sourceUrl: 'https://chrm.mohrss.gov.cn/%E5%85%AC%E4%BC%97%E7%95%99%E8%A8%80/', verifiedOn },
@@ -111,6 +114,7 @@ export const channels: readonly Channel[] = [
     summary: '查火车票、改签退票规则，登记列车或车站遗失的物品。',
     scope: '中国铁路旅客服务，不受理航空、长途汽车和城市地铁票务。',
     contactNotes: '找遗失物品时准备乘车日期、车次、车站或座位，以及物品特征。',
+    taskPhrases: ['火车票申请退款', '火车票退款', '火车票退费', '火车票怎么退', '高铁票怎么退', '东西落在火车上'],
     keywords: ['高铁', '火车', '退票', '车票', '铁路客服', '失物招领', '改签'],
     sourceName: '中国铁路 12306 · 客服电话', sourceUrl: 'https://www.12306.cn/index/view/infos/service_number.html', verifiedOn: expansionVerifiedOn },
   { id: 'disability-service', group: 'service', name: '残疾人证服务',
@@ -151,13 +155,16 @@ export const channels: readonly Channel[] = [
     summary: '快件丢失、破损、延误或派送有争议，先找寄递企业；符合条件可向邮政管理部门申诉。',
     scope: '邮政、快递寄递服务质量争议，不处理网购商品本身的质量问题。',
     contactNotes: '对企业处理结果不满意，或投诉超过 7 日仍未得到处理，可带运单号、投诉记录及凭证向官方平台申诉。',
+    taskPhrases: ['快递迟迟没到', '快递把包裹弄丢', '快递包裹破损'],
     keywords: ['快递投诉', '投诉快递', '快递丢了', '包裹', '丢件', '损毁', '派送', '物流', '邮政局', '运单'],
     sourceName: '武汉市邮政管理局 · 邮政快递用户投诉、申诉提示', sourceUrl: 'https://hb.spb.gov.cn/hubsyzglj/c104613/c104616/202503/ff2f2b180a004d2484888507eb1cf069.shtml', verifiedOn: expansionVerifiedOn },
   { ...marketSource, id: 'consumer-complaint', group: 'complaint', name: '消费投诉',
     summary: '购买商品或接受服务发生消费争议，希望解决自己的权益问题。',
-    keywords: ['买东西', '退款', '退货', '网购', '售后', '维权', '消费者'] },
+    taskPhrases: ['商家不退款', '商家不给退款', '商家不给退钱', '商家拒绝退费', '网购退费', '网购退款', '退货不退款'],
+    keywords: ['买东西', '退费', '退钱', '申请退款', '退款', '退货', '网购', '售后', '维权', '消费者'] },
   { ...marketSource, id: 'market-report', group: 'report', name: '市场监管举报',
     summary: '发现疑似违反市场监管规定的行为，向监管部门反映线索。',
+    taskPhrases: ['举报假货', '举报虚假宣传', '举报卖假货', '举报商家卖假货', '举报商家虚假宣传', '举报价格欺诈', '举报食品安全问题'],
     keywords: ['假冒', '价格欺诈', '虚假宣传', '食品安全', '商家'] },
   { id: 'online-information', group: 'report', name: '网络违法和不良信息举报', phone: '12377',
     url: 'https://www.12377.cn/',
