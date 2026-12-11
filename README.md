@@ -28,7 +28,7 @@ pnpm dev:h5
 
 本机 H5 预览用 `pnpm dev:h5`，端口由启动日志给出。将**民生路标专用的高德 Web 服务 Key** 配在本工程忽略提交的 `.env.local` 中为 `CIVIC_AMAP_WEB_SERVICE_KEY`。新版 H5 本机开发代理下次请求生效；先前开的旧服务需要重启一次。默认开发接口 `/api/civic-nearby` 仅限本机回环同源访问（localhost、127.0.0.1、[::1]）；局域网、手机、正式构建不要依赖这个接口。不要使用 JS、Android、iOS 或其他应用的 Key，不要将 Key 改为 `VITE_` 前缀。
 
-正式环境须确认本项目对应的 Supabase 目标，再发布独立函数 `civic-nearby`；客户端 `VITE_CIVIC_NEARBY_ENDPOINT` 只填 HTTPS 函数地址，`VITE_CIVIC_NEARBY_PUBLIC_KEY` 填该项目的公开 anon JWT，不能填服务端密钥。将 `CIVIC_AMAP_WEB_SERVICE_KEY`、`CIVIC_NEARBY_ORIGINS` 放在函数端 Secret，后者为逗号分隔的允许源。函数需要先应用本项目的计数迁移（只使用 Civic 专属对象，不触碰共享 private 架构权限），使用服务端身份执行共享预算：每分钟最多 24 次、每天最多 600 次请求，仅保存汇总计数，不保存位置或搜索词；预算服务不可用时拒绝查询。分钟和日限额分别提示恢复时间；均不影响固定热线。微信等客户端另核对 HTTPS 合法请求域名及定位权限。公开前仍需落实网关限流、地图授权与配额；CORS 和公开 anon key 都不是防滥用措施。无专用 Key 或目标服务时，不显示假机构或返回模拟示例。
+正式环境使用与 Pro 子仓共用的 Supabase 项目，并独立发布 `civic-nearby`；客户端 `VITE_CIVIC_NEARBY_ENDPOINT` 只填 HTTPS 函数地址，`VITE_CIVIC_NEARBY_PUBLIC_KEY` 填该项目的公开 anon JWT，不能填服务端密钥。将 `CIVIC_AMAP_WEB_SERVICE_KEY`、`CIVIC_NEARBY_ORIGINS` 放在函数端 Secret，后者为逗号分隔的允许源。函数需要先应用本项目的计数迁移 `20261211022928_civic_nearby_budget_v2.sql`（只使用 Civic 专属对象，不改共享 private 架构权限；旧接口和新版共用额度），使用服务端身份执行共享预算：每分钟最多 24 次、每天最多 600 次请求，仅保存汇总计数，不保存位置或搜索词；预算服务不可用时拒绝查询。分钟和日限额分别提示恢复时间；均不影响固定热线。微信等客户端另核对 HTTPS 合法请求域名及定位权限。公开前仍需落实网关限流、地图授权与配额；CORS 和公开 anon key 都不是防滥用措施。无专用 Key 或目标服务时，不显示假机构或返回模拟示例。
 
 该函数复用 Pro 服务端高德适配器。测试或准备发布函数前，在民生路标工程根目录执行 `node node_modules/supabase-mobile-pro/scripts/prepare-amap-edge.mjs`；在 Pro 子仓联调时用 `node ../../scripts/prepare-amap-edge.mjs`。脚本准备被 Git 忽略的 `supabase/functions/_shared/mobile-pro/amap.ts`，随后可用 `deno check supabase/functions/civic-nearby/index.ts` 校验（无须凭证）。独立安装或生产部署须固定到包含该适配器的 Pro 包版本并更新依赖锁。适配器只在本机服务端与 Edge 函数加载。
 

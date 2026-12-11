@@ -10,7 +10,7 @@ Deno.serve(createNearbyHandler({
   allowedOrigins: (Deno.env.get('CIVIC_NEARBY_ORIGINS') || '').split(',').map(s => s.trim()).filter(Boolean),
   async claimBudget() {
     if (!supabaseUrl || !serviceKey) throw new Error('Budget service unavailable')
-    const response = await fetch(`${supabaseUrl}/rest/v1/rpc/civic_nearby_claim_budget`, {
+    const response = await fetch(`${supabaseUrl}/rest/v1/rpc/civic_nearby_claim_budget_v2`, {
       method: 'POST', headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, 'Content-Type': 'application/json' }, body: '{}'
     })
     if (!response.ok) throw new Error('Budget service unavailable')
