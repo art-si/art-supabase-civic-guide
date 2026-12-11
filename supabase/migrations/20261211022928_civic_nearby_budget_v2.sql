@@ -17,9 +17,23 @@ revoke all on civic_guide_internal.nearby_budget from public, anon, authenticate
 grant select, update (minute_epoch, day_utc, minute_count, day_count)
   on civic_guide_internal.nearby_budget to service_role;
 
+-- Production previously put the Civic counter in the shared private schema.
+-- Preserve already-used quota, and don't change the shared schema's grants.
+do $upgrade$
+begin
+  if to_regclass('private.civic_nearby_budget') is not null then
+    execute 'lock table private.civic_nearby_budget in access exclusive mode';
+    execute 'update civic_guide_internal.nearby_budget as target
+             set minute_epoch = legacy.minute_epoch, day_utc = legacy.day_utc,
+                 minute_count = legacy.minute_count, day_count = legacy.day_count
+             from private.civic_nearby_budget as legacy where target.singleton and legacy.singleton';
+  end if;
+end;
+$upgrade$;
+
 -- Security invoker: the Edge function's server-only service_role has BYPASSRLS
 -- on Supabase. No caller is elevated to the migration owner.
-create function public.civic_nearby_claim_budget()
+create function public.civic_nearby_claim_budget_v2()
 returns jsonb
 language plpgsql
 security invoker
@@ -54,6 +68,20 @@ begin
   return jsonb_build_object('allowed', true);
 end;
 $$;
+
+revoke all on function public.civic_nearby_claim_budget_v2() from public, anon, authenticated;
+grant execute on function public.civic_nearby_claim_budget_v2() to service_role;
+
+-- The currently deployed Edge function expects boolean. Keep that contract
+-- while both Edge versions use the same quota during the rollout.
+create or replace function public.civic_nearby_claim_budget()
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $legacy$
+  select (public.civic_nearby_claim_budget_v2() ->> 'allowed')::boolean
+$legacy$;
 
 revoke all on function public.civic_nearby_claim_budget() from public, anon, authenticated;
 grant execute on function public.civic_nearby_claim_budget() to service_role;
