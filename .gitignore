@@ -7,3 +7,4 @@ src/static/fonts/
 .env.*.local
 /supabase/functions/_shared/mobile-pro/amap.ts
 /supabase/functions/_shared/mobile-pro/amap-static.ts
+/supabase/.temp/

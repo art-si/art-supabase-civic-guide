@@ -764,7 +764,6 @@ function copyText(value?: string, successLabel = '链接已复制') {
 .civic-sort-label { color: var(--mobile-workspace-ink); font-size: var(--mobile-type-label, 13px); line-height: 1.35; font-weight: 650; text-align: center; }
 /* #ifdef H5 */
 .civic-sort-grid { overflow-anchor: none; }
-.civic-history-number { font-variant-numeric: tabular-nums; }
 .civic-saved .mobile-directory-row__title { overflow-wrap: anywhere; }
 .civic-sort-tile { -webkit-touch-callout: none; user-select: none; }
 .civic-sort-tile--dragging .civic-sort-action.mobile-action { box-shadow: 0 6px 18px rgba(23, 50, 42, .18); cursor: grabbing; transform: scale(1.03); }
@@ -775,7 +774,7 @@ function copyText(value?: string, successLabel = '链接已复制') {
   .civic-sort-tile { padding-inline: 2px; }
   .civic-sort-action.mobile-action { padding-inline: 0; }
 }
-.civic-saved-order.mobile-action:focus-visible, .civic-sort-action.mobile-action:focus-visible {
+.civic-sort-action.mobile-action:focus-visible {
   outline: 2px solid var(--mobile-workspace-focus); outline-offset: -2px;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -834,14 +833,12 @@ function copyText(value?: string, successLabel = '链接已复制') {
 }
 .civic-position-info { display: flex; flex-direction: column; flex: 1; min-width: 0; gap: 3px; }
 .civic-position-address { color: var(--mobile-workspace-ink); font-size: var(--mobile-type-heading, 16px); line-height: 1.45; font-weight: 700; }
-.civic-position-actions { display: flex; flex-direction: row; flex-wrap: wrap; gap: 12px; }
 .civic-urgent { display: flex; flex-direction: column; padding: 0 0 8px; }
 .civic-urgent-call.mobile-action {
   display: flex; flex-direction: row; align-items: center; justify-content: center; gap: var(--mobile-directory-space-2);
   min-height: 48px; border-radius: 10px; margin-bottom: 2px;
   color: var(--mobile-directory-on-danger); background-color: var(--mobile-directory-danger-fill); font-weight: 750;
 }
-.civic-places, .civic-place { display: flex; flex-direction: column; width: 100%; }
 .civic-detail { display: flex; flex-direction: column; padding: 0 var(--mobile-directory-space-4) var(--mobile-directory-space-3); }
 .civic-detail-section { display: flex; flex-direction: column; margin-top: var(--mobile-directory-space-3); }
 .civic-detail-label { color: var(--mobile-workspace-ink); font-size: var(--mobile-type-name, 14px); font-weight: 750; }

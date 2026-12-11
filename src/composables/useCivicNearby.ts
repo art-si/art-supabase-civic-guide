@@ -263,11 +263,6 @@ export function useCivicNearby(category: () => NearbyCategory | undefined, hasNe
     void refresh(place)
   }
 
-  function selectOrigin(id: string) {
-    const place = suggestions.value.find(item => item.id === id)
-    if (place) selectPlace(place)
-  }
-
   return {
     chosen, located, directory, locating, loading, connection, mayLocate, locationError,
     lookupError: computed(() => facilityQuery.value.trim() === activeFacilityQuery.value ? lookupError.value : ''), editing, query, searchStatus,

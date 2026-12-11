@@ -21,7 +21,7 @@ function localDevEndpoint() {
   return ''
 }
 const localEndpoint = localDevEndpoint()
-export const lookupEndpoint = String(import.meta.env.VITE_CIVIC_NEARBY_ENDPOINT || '').trim() || localEndpoint
+export const lookupEndpoint = localEndpoint || String(import.meta.env.VITE_CIVIC_NEARBY_ENDPOINT || '').trim()
 const lookupPublicKey = String(import.meta.env.VITE_CIVIC_NEARBY_PUBLIC_KEY || '').trim()
 
 export function devLookupReady(): Promise<boolean> {
