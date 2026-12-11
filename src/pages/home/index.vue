@@ -252,22 +252,32 @@ function loadHomeLocationChoice() {
   } catch { /* Treat unavailable storage as a first visit. */ }
   if (!nearbyAllowed.value) openHomeLocation()
   // #ifdef H5
-  else if (nearbyChoice.value === 'device' && typeof navigator !== 'undefined' && navigator.permissions) {
-    // Returning H5 users get a new position only if both choices are already granted.
-    void navigator.permissions.query({ name: 'geolocation' }).then(permission => {
-      if (permission.state === 'granted' && nearbyChoice.value === 'device' && !located.value && !editing.value) void locate()
-    }).catch(() => {})
-  }
+  else void locateWithGrantedBrowserPermission()
   // #endif
 }
+// #ifdef H5
+let checkingBrowserPermission = false
+async function locateWithGrantedBrowserPermission() {
+  const canTry = () => harmonyPrivacyReady.value && (nearbyChoice.value === 'device' || nearbyChoice.value === 'consented') &&
+    !located.value && !locating.value && !editing.value && !locationError.value
+  if (checkingBrowserPermission || !canTry() || typeof navigator === 'undefined' || !navigator.permissions) return
+  checkingBrowserPermission = true
+  try {
+    const { state } = await navigator.permissions.query({ name: 'geolocation' })
+    if (state === 'granted' && canTry()) void locate()
+  } catch { /* Without a readable grant, wait for the user's explicit tap. */ }
+  finally { checkingBrowserPermission = false }
+}
+// #endif
 onMounted(loadHomeLocationChoice)
 watch(harmonyPrivacyReady, ready => { if (ready) loadHomeLocationChoice() })
 function useHomeLocation(action: LocationAction) {
-  if (action === 'consent') saveNearbyChoice('consented')
-  else if (action === 'locate') {
-    saveNearbyChoice('device')
-    void locate()
-  }
+  if (action === 'consent') {
+    saveNearbyChoice('consented')
+    // #ifdef H5
+    void locateWithGrantedBrowserPermission()
+    // #endif
+  } else if (action === 'locate') getCurrentLocation(true)
   showPickerAfterLocation = action === 'edit'
   locationDialog.value = false
 }
@@ -289,6 +299,22 @@ function onDetailLeave() {
   showLocationAfterDetail = false
   switchHomeView('services')
   openHomeLocation()
+}
+function getCurrentLocation(consentConfirmed = false) {
+  if ((!nearbyAllowed.value && !consentConfirmed) || !mayLocate.value || locating.value) return
+  saveNearbyChoice('device')
+  void locate()
+}
+async function enterServiceDetail() {
+  await onEnter()
+  // #ifdef H5
+  if (detailOpen.value && activeCategory.value && connection.value === 'ready') void locateWithGrantedBrowserPermission()
+  // #endif
+}
+function locateFromServiceDetail() {
+  if (!nearbyAllowed.value) goToHomeLocation()
+  else if (mayLocate.value) getCurrentLocation()
+  else editDetailLocation()
 }
 function editDetailLocation() {
   editingFromHome.value = false
@@ -573,7 +599,7 @@ function copyText(value?: string, successLabel = '链接已复制') {
         v-model="detailOpen" :title="selected?.name || '渠道详情'" close-label="关闭详情"
         :trigger-id="detailTrigger" :tall="Boolean(nearbyHeading && located && !editing)" :body-id="nearbyHeading ? 'civic-medical-viewport' : undefined"
         :refreshable="Boolean(located && !editing && !locating)" :refreshing="refreshingNearby"
-        @after-enter="onEnter" @after-leave="onDetailLeave" @refresh="refreshNearby" @reach-bottom="!lookupError && loadMore()"
+        @after-enter="enterServiceDetail" @after-leave="onDetailLeave" @refresh="refreshNearby" @reach-bottom="!lookupError && loadMore()"
       >
         <template v-if="selected?.group === 'emergency' && selected.phone" #toolbar>
           <view class="civic-urgent">
@@ -622,7 +648,7 @@ function copyText(value?: string, successLabel = '链接已复制') {
                 <text v-if="originName" class="civic-position-address">{{ originName }}</text>
                 <MobileSkeleton v-else-if="identifying" class="civic-position-skeleton" label="正在识别位置" row="text" bare />
                 <text v-else class="civic-position-address">
-                  {{ connection === 'off' ? (lookupEndpoint ? '暂时无法连接地图' : '附近查询暂未开放') : connection === 'checking' ? '正在连接附近查询' : located ? '无法识别地点名称' : locationError || nearbyHeading }}
+                  {{ connection === 'off' ? (lookupEndpoint ? '暂时无法连接地图' : '附近查询暂未开放') : connection === 'checking' ? '正在连接附近查询' : located ? '无法识别地点名称' : locationError || (nearbyAllowed ? '已同意，尚未获取位置' : nearbyHeading) }}
                 </text>
                 <text v-if="originAddress" class="civic-source-meta">{{ originAddress }}</text>
                 <text v-if="!chosen && directory?.landmark?.relation === 'nearby'" class="civic-source-meta">
@@ -639,7 +665,9 @@ function copyText(value?: string, successLabel = '链接已复制') {
               </view>
             </view>
             <MobileAction v-if="connection === 'ready' && !located && !locating && !editing"
-              class="civic-plain-action civic-origin-action" variant="link" @click="goToHomeLocation">去首页设置位置</MobileAction>
+              class="civic-plain-action civic-origin-action" variant="link" @click="locateFromServiceDetail">
+              {{ !nearbyAllowed ? '开启位置服务' : mayLocate ? (locationError ? '重新定位' : '使用当前位置') : '设置查询地点' }}
+            </MobileAction>
           </view>
           <view v-if="nearbyHeading && !editing && connection === 'ready' && (located || locating)" class="civic-detail-section civic-nearby">
             <MobileSearch v-if="located" class="civic-facility-search" v-model="facilityQuery"
