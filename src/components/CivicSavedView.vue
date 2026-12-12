@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import MobileAction from '@mobile-core/components/MobileAction.vue'
+import MobileAppearanceMode from '@mobile-core/components/MobileAppearanceMode.vue'
 import MobileIcon from '@mobile-core/components/MobileIcon.vue'
 import type { MobileIconName } from '@mobile-core/icons'
 
@@ -30,11 +31,13 @@ const entries = computed<readonly { key: View; id: string; title: string; icon: 
       <text v-if="entry.count" class="mobile-directory-row__meta">{{ entry.count }}</text>
       <MobileIcon class="mobile-directory-row__end" name="chevron" size="15px" tone="muted" />
     </MobileAction>
+    <view class="civic-saved-appearance"><MobileAppearanceMode /></view>
     <slot name="hosted-privacy" />
   </view>
 </template>
 
 <style scoped lang="scss">
+.civic-saved-appearance { margin-top: var(--mobile-directory-space-5); }
 .civic-saved { width: 100%; min-width: 0; display: flex; flex-direction: column; }
 .civic-saved-title { color: var(--mobile-workspace-ink); font-size: var(--mobile-type-title, 24px); font-weight: 750; line-height: 1.3; margin-bottom: 12px; }
 .civic-saved-entry.mobile-action { min-height: 54px; padding: 6px 4px; border-radius: 0; background-color: transparent; }

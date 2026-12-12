@@ -516,7 +516,7 @@ function copyText(value?: string, successLabel = '链接已复制') {
 </script>
 
 <template>
-  <MobileWorkspace v-if="harmonyPrivacyReady" container-class="mobile-page mobile-directory" scroll-body-id="civic-scroll" protect-weixin-capsule>
+  <MobileWorkspace v-if="harmonyPrivacyReady" appearance-managed container-class="mobile-page mobile-directory" scroll-body-id="civic-scroll" protect-weixin-capsule>
     <!-- #ifdef MP-WEIXIN -->
     <template #header>
       <view class="civic-wechat-clearance" aria-hidden="true" />

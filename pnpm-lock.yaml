@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       supabase-mobile-pro:
-        specifier: https://gitee.com/art-si/supabase-mobile-pro/repository/archive/4c1294817844c77eea4b8bb89af170180dd7993e.tar.gz
-        version: https://gitee.com/art-si/supabase-mobile-pro/repository/archive/4c1294817844c77eea4b8bb89af170180dd7993e.tar.gz(@types/node@26.6.11)(debug@4.4.3(supports-color@5.5.0))(esbuild@0.27.7)(postcss@8.5.34)(supports-color@5.5.0)(terser@5.51.4)
+        specifier: https://gitee.com/art-si/supabase-mobile-pro/repository/archive/8d7c26f124753733eecf175463d3b3d56d0e1217.tar.gz
+        version: https://gitee.com/art-si/supabase-mobile-pro/repository/archive/8d7c26f124753733eecf175463d3b3d56d0e1217.tar.gz(@types/node@26.6.11)(debug@4.4.3(supports-color@5.5.0))(esbuild@0.27.7)(postcss@8.5.34)(supports-color@5.5.0)(terser@5.51.4)
 
 packages:
 
@@ -2809,8 +2809,8 @@ packages:
   strip-literal@3.1.0:
     resolution: {integrity: sha512-8r3mkIM/2+PpjHoOtiAW8Rg3jJLHaV7xPwG+YRGrv6FP0wwk/toTpATxWYOW0BKdWwl82VT2tFYi5DlROa0Mxg==}
 
-  supabase-mobile-pro@https://gitee.com/art-si/supabase-mobile-pro/repository/archive/4c1294817844c77eea4b8bb89af170180dd7993e.tar.gz:
-    resolution: {integrity: sha512-HoEUqAIkADwO7nW1I9easlZeWLkqknAO2K+vYGwSJpHCZmvS4Agf2pHjtj/qp/6ttxZcUf5Oz61SaWQIlwJ18g==, tarball: https://gitee.com/art-si/supabase-mobile-pro/repository/archive/4c1294817844c77eea4b8bb89af170180dd7993e.tar.gz}
+  supabase-mobile-pro@https://gitee.com/art-si/supabase-mobile-pro/repository/archive/8d7c26f124753733eecf175463d3b3d56d0e1217.tar.gz:
+    resolution: {integrity: sha512-R+Yxj2WuEVwrSz8VUkvbWzCUztOdd/uQqQETBa7vBbj/86BCRqSzBRWzfeKAIZPP+6ont4sI0BAZTv1ExXhwLQ==, tarball: https://gitee.com/art-si/supabase-mobile-pro/repository/archive/8d7c26f124753733eecf175463d3b3d56d0e1217.tar.gz}
     version: 0.1.1
     engines: {node: '>=22.13.0'}
     hasBin: true
@@ -6507,7 +6507,7 @@ snapshots:
     dependencies:
       js-tokens: 9.0.1
 
-  supabase-mobile-pro@https://gitee.com/art-si/supabase-mobile-pro/repository/archive/4c1294817844c77eea4b8bb89af170180dd7993e.tar.gz(@types/node@26.6.11)(debug@4.4.3(supports-color@5.5.0))(esbuild@0.27.7)(postcss@8.5.34)(supports-color@5.5.0)(terser@5.51.4):
+  supabase-mobile-pro@https://gitee.com/art-si/supabase-mobile-pro/repository/archive/8d7c26f124753733eecf175463d3b3d56d0e1217.tar.gz(@types/node@26.6.11)(debug@4.4.3(supports-color@5.5.0))(esbuild@0.27.7)(postcss@8.5.34)(supports-color@5.5.0)(terser@5.51.4):
     dependencies:
       '@capacitor/android': 8.6.2(@capacitor/core@8.6.2)
       '@capacitor/app': 8.1.2(@capacitor/core@8.6.2)

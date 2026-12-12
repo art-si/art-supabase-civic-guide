@@ -22,4 +22,24 @@ useNativeIconFont()
 @include typography.apply();
 @include workspace.apply();
 @include directory.apply();
+
+// The shared workspace mounts only after the Harmony privacy gate.
+.mobile-directory {
+  --mobile-directory-segment-track: var(--mobile-directory-surface);
+  --mobile-directory-active-fill: var(--mobile-directory-subtle);
+  --mobile-control-radius: var(--mobile-directory-radius-control);
+  --mobile-touch-min: var(--mobile-directory-touch);
+}
+.mobile-directory.mobile-appearance-light {
+  @include directory.colors(directory.$light);
+  /* #ifdef H5 */
+  color-scheme: light;
+  /* #endif */
+}
+.mobile-directory.mobile-appearance-dark {
+  @include directory.colors(directory.$dark);
+  /* #ifdef H5 */
+  color-scheme: dark;
+  /* #endif */
+}
 </style>
